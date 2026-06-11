@@ -54,6 +54,13 @@
         this.locked = document.pointerLockElement === canvas;
         MC.ui && MC.ui.setPaused(this.enabled && !this.locked);
         if (!this.locked) this.keys = {};
+        // keyboard lock (Chrome): while playing, capture system-reserved
+        // shortcuts too (ctrl+W etc. — fully effective in fullscreen);
+        // released on Esc so the browser behaves normally again
+        if (navigator.keyboard && navigator.keyboard.lock) {
+          if (this.locked) navigator.keyboard.lock().catch(() => {});
+          else navigator.keyboard.unlock();
+        }
       });
 
       document.addEventListener("mousemove", (e) => {
@@ -64,7 +71,25 @@
       });
 
       document.addEventListener("keydown", (e) => {
-        if (MC.ui && (MC.ui.chatOpen || MC.ui.consoleOpen || MC.ui.keymenuOpen || (MC.invui && MC.invui.open))) return;
+        // while playing, keys belong to the game: block browser shortcuts
+        // (F5 reload, ctrl+S/D/F, quick-find "/", space scroll, tab focus...)
+        // until the player leaves via Esc. Typing into inputs stays normal.
+        const uiOpen = MC.ui && (MC.ui.chatOpen || MC.ui.consoleOpen || MC.ui.keymenuOpen || (MC.invui && MC.invui.open));
+        const typing = e.target && (e.target.tagName === "INPUT" || e.target.tagName === "TEXTAREA");
+        if ((this.locked || (this.enabled && uiOpen)) && !typing) e.preventDefault();
+        // with keyboard.lock active, Esc reaches us as an event: leave the game
+        if (e.code === "Escape" && this.locked) {
+          document.exitPointerLock();
+          return;
+        }
+        // game-managed fullscreen (replaces browser F11 so keyboard.lock
+        // can capture even ctrl+W while playing fullscreen)
+        if (e.code === "F11" && this.enabled) {
+          if (document.fullscreenElement) document.exitFullscreen();
+          else document.documentElement.requestFullscreen().catch(() => {});
+          return;
+        }
+        if (uiOpen) return;
         this.keys[e.code] = true;
         if (e.code === MC.binds.code("fly") && this.locked) {
           this.flying = !this.flying;
