@@ -1,7 +1,7 @@
 // Block registry + procedurally drawn texture atlas (no image assets).
 // Atlas layout: 8 x 4 tiles of 16 px each.
 (function () {
-  const TILE = 16, COLS = 8, ROWS = 5;
+  const TILE = 16, COLS = 8, ROWS = 6;
 
   // tex: tile index per face in order [+x, -x, top, bottom, +z, -z]
   // solid: blocks movement | opaque: culls neighbour faces
@@ -60,6 +60,10 @@
     40: { name: "bed head", solid: true, opaque: false, maxY: 0.5, tex: [35, 35, 34, 5, 35, 35] },
     // torch: flat cross sprite with an animated flame + flickering light
     39: { name: "torch", solid: false, opaque: false, cutout: true, cross: true, targetable: true, tex: [36, 36, 36, 36, 36, 36] },
+    // biome blocks: taiga spruce, desert cactus, savanna dry grass
+    41: { name: "spruce leaves", solid: true, opaque: false, cutout: true, tex: [38, 38, 38, 38, 38, 38] },
+    42: { name: "cactus",        solid: true, opaque: true,  tex: [39, 39, 39, 39, 39, 39] },
+    43: { name: "dry grass",     solid: true, opaque: true,  tex: [41, 41, 40, 2, 41, 41] },
   };
 
   const HOTBAR = [1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -351,6 +355,36 @@
     for (let y = 0; y < 6; y++)
       for (let x = 0; x < TILE; x++) t.px(x, y, ["#b13a31", "#a53329"][(x + y) % 2]);
     for (let i = 0; i < TILE; i++) t.px(i, 15, "#5d4426");
+
+    // 38 spruce leaves: dense dark needles
+    t = tilePainter(38);
+    t.clear();
+    for (let y = 0; y < TILE; y++)
+      for (let x = 0; x < TILE; x++)
+        if (t.rng() > 0.08)
+          t.px(x, y, ["#1f4a26", "#2a5c31", "#193d20", "#33683a"][(t.rng() * 4) | 0]);
+
+    // 39 cactus: ribbed green with pale spines
+    t = tilePainter(39);
+    t.fill("#3e7d33");
+    t.speckle(["#367029", "#46893b"], 0.4);
+    for (const x of [2, 7, 12]) for (let y = 0; y < TILE; y++) t.px(x, y, "#2c5e22");
+    for (const [x, y] of [[4, 2], [10, 5], [5, 9], [14, 3], [9, 12], [1, 13], [13, 14]])
+      t.px(x, y, "#dbe8c8");
+
+    // 40 dry grass top / 41 dry grass side (savanna)
+    t = tilePainter(40);
+    t.fill("#b3a04a");
+    t.speckle(["#a89343", "#c2af54", "#9c8a3e", "#bfa94e"], 0.6);
+
+    t = tilePainter(41);
+    t.fill("#7a5530");
+    t.speckle(["#6e4b28", "#8a6138", "#64431f"], 0.5);
+    for (let x = 0; x < TILE; x++) {
+      const depth = 2 + ((t.rng() * 3) | 0);
+      for (let y = 0; y < depth; y++)
+        t.px(x, y, ["#b3a04a", "#a89343", "#c2af54"][(t.rng() * 3) | 0]);
+    }
 
     // 24 poppy / 25 dandelion: stem + blossom on transparent ground
     for (const [tile, petal, core] of [[24, "#d3372c", "#7a1d14"], [25, "#f2d23c", "#caa629"]]) {

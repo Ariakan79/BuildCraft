@@ -21,7 +21,8 @@ KINDS = {
     "skeleton": (16, 2.3,  8),
     "spider":   (16, 2.6,  6),
     "snake":    (6,  1.8,  5),
-    # special creatures: never spawn naturally, only via /spawn
+    # biome animals (deer/elephant/giraffe/lion spawn in matching biomes);
+    # the dragon only ever spawns via /spawn
     "deer":     (10, 2.4,  6),
     "elephant": (40, 1.0,  4),
     "giraffe":  (24, 1.6,  4),
@@ -31,7 +32,15 @@ KINDS = {
 
 HOSTILE = {"zombie", "skeleton", "spider", "lion", "snake"}
 BURNS_IN_SUN = {"zombie", "skeleton"}          # spiders survive the day
-DAY_SPAWNS = ["chicken", "chicken", "sheep", "sheep", "cow", "dog", "snake"]
+# daytime spawn pools per biome (terrain.biome_at at the spawn spot)
+BIOME_DAY_SPAWNS = {
+    "meadow":  ["sheep", "sheep", "cow", "cow", "chicken", "chicken"],
+    "forest":  ["chicken", "dog", "deer", "deer", "sheep"],
+    "taiga":   ["deer", "deer", "dog", "dog", "chicken"],
+    "savanna": ["lion", "elephant", "giraffe", "giraffe", "cow"],
+    "desert":  ["snake", "snake", "spider"],
+    "jungle":  ["chicken", "snake", "spider", "deer"],
+}
 NIGHT_SPAWNS = ["zombie", "zombie", "skeleton", "spider", "snake"]
 
 # kind -> (damage, attack cooldown s, attack range)
@@ -164,7 +173,13 @@ class MobManager:
         x = int(anchor["p"][0] + math.cos(ang) * dist)
         z = int(anchor["p"][2] + math.sin(ang) * dist)
 
-        kind = random.choice(NIGHT_SPAWNS if is_night else DAY_SPAWNS)
+        if is_night:
+            kind = random.choice(NIGHT_SPAWNS)
+        else:
+            pool = BIOME_DAY_SPAWNS.get(self.terrain.biome_at(x, z))
+            if not pool:
+                return
+            kind = random.choice(pool)
         if counts[kind] < KINDS[kind][2]:
             self.spawn(kind, x, z)
 

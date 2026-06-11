@@ -7,6 +7,10 @@
 
   const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, LEAVES = 7, SAND = 8, WATER = 10, BEDROCK = 11, LOG = 6;
   const SNOWGRASS = 14, COAL_ORE = 15, IRON_ORE = 16;
+  const SPRUCE_LEAVES = 41, CACTUS = 42, DRY_GRASS = 43;
+  // trees per column before the local-max spacing filter (0 = no trees)
+  const TREE_DENSITY = { forest: 0.022, jungle: 0.035, taiga: 0.018,
+                         meadow: 0.0015, savanna: 0.003, desert: 0 };
   // flow water: a SOURCE emits water that FALLs down and spreads 3 tiles
   // sideways (L3 -> L2 -> L1, weakening). Flow cells are *derived*, never
   // sent over the network: every client recomputes them from terrain + edits.
@@ -21,6 +25,7 @@
       this.seed = seed | 0;
       this.chunks = new Map();      // "cx,cz" -> Uint8Array
       this.heights = new Map();     // "x,z" -> terrain height (cache)
+      this.biomes = new Map();      // "x,z" -> biome name (cache)
       this.edits = new Map();       // "x,y,z" -> block id (server-authoritative)
       this.dirty = new Set();       // chunk keys needing remesh
     }
@@ -62,23 +67,44 @@
       return h;
     }
 
+    // Biome from temperature + moisture noise. ~285-block wavelength keeps
+    // biomes large but neighbours within walking distance. Mirrored
+    // bit-exactly in server/terrain.py (biome-dependent mob spawning).
+    biomeAt(x, z) {
+      const k = x + "," + z;
+      let b = this.biomes.get(k);
+      if (b === undefined) {
+        const t = N.fbm2(this.seed + 1717, x * 0.0035, z * 0.0035, 2);
+        const m = N.fbm2(this.seed + 2929, x * 0.0035, z * 0.0035, 2);
+        if (t < 0.42) b = "taiga";
+        else if (t > 0.56) b = m < 0.43 ? "desert" : (m < 0.58 ? "savanna" : "jungle");
+        else b = m < 0.51 ? "meadow" : "forest";
+        this.biomes.set(k, b);
+      }
+      return b;
+    }
+
     // Deterministic tree placement: a tree grows at (x,z) iff its hash is a
-    // strict local maximum in a 5x5 neighbourhood (guarantees spacing) and
-    // the column is grassy land above water.
+    // strict local maximum in a 5x5 neighbourhood (guarantees spacing).
+    // Density and trunk height depend on the biome.
     treeAt(x, z) {
       const h = this.heightAt(x, z);
-      if (h <= WATER_LEVEL + 1 || h >= HEIGHT - 12) return 0;
-      // forest noise modulates density: dense woods to near-treeless plains
-      const forest = N.fbm2(this.seed + 31337, x * 0.008, z * 0.008, 2);
-      const threshold = 0.9995 - 0.014 * forest * forest;
+      if (h <= WATER_LEVEL + 1 || h >= HEIGHT - 14) return 0;
+      const density = TREE_DENSITY[this.biomeAt(x, z)];
+      if (!density) return 0;
       const v = N.hash2(this.seed + 999, x, z);
-      if (v < threshold) return 0;
+      if (v < 1 - density) return 0;
       for (let dx = -2; dx <= 2; dx++)
         for (let dz = -2; dz <= 2; dz++) {
           if (dx === 0 && dz === 0) continue;
           if (N.hash2(this.seed + 999, x + dx, z + dz) >= v) return 0;
         }
-      return 5 + Math.floor(N.hash2(this.seed + 4242, x, z) * 4); // trunk height 5-8
+      const r = N.hash2(this.seed + 4242, x, z);
+      const biome = this.biomeAt(x, z);
+      if (biome === "jungle") return 8 + Math.floor(r * 5);   // 8-12 giants
+      if (biome === "taiga") return 6 + Math.floor(r * 4);    // 6-9 spruces
+      if (biome === "savanna") return 4 + Math.floor(r * 2);  // 4-5 acacias
+      return 5 + Math.floor(r * 4);                           // 5-8 oaks
     }
 
     // --- flow water -------------------------------------------------------
@@ -209,7 +235,9 @@
         for (let lx = 0; lx < CHUNK; lx++) {
           const wx = x0 + lx, wz = z0 + lz;
           const h = this.heightAt(wx, wz);
+          const biome = this.biomeAt(wx, wz);
           const beach = h <= WATER_LEVEL + 2;
+          const sandy = beach || biome === "desert";
           for (let y = 0; y <= h; y++) {
             let id;
             if (y === 0) id = BEDROCK;
@@ -220,8 +248,11 @@
               if (y < 28 && r < 0.007) id = IRON_ORE;
               else if (y < 44 && r < 0.02) id = COAL_ORE;
             }
-            else if (y < h) id = beach ? SAND : DIRT;
-            else id = beach ? SAND : (h >= SNOW_LINE ? SNOWGRASS : GRASS);
+            else if (y < h) id = sandy ? SAND : DIRT;
+            else if (sandy) id = SAND;
+            else if (h >= SNOW_LINE || biome === "taiga") id = SNOWGRASS;
+            else if (biome === "savanna") id = DRY_GRASS;
+            else id = GRASS;
             data[this.blockIndex(lx, y, lz)] = id;
           }
           for (let y = h + 1; y <= WATER_LEVEL; y++)
@@ -245,12 +276,13 @@
         }
       }
 
-      // Trees: scan with margin so canopies crossing chunk borders are included.
+      // Trees: scan with margin so canopies crossing chunk borders are
+      // included. The crown shape depends on the biome.
       for (let tz = z0 - 3; tz < z0 + CHUNK + 3; tz++) {
         for (let tx = x0 - 3; tx < x0 + CHUNK + 3; tx++) {
           const trunk = this.treeAt(tx, tz);
           if (!trunk) continue;
-          const big = trunk >= 7;            // tall trees get a wider, deeper crown
+          const biome = this.biomeAt(tx, tz);
           const base = this.heightAt(tx, tz) + 1;
           const top = base + trunk - 1;
           const put = (wx, wy, wz, id, keepExisting) => {
@@ -261,30 +293,75 @@
             data[i] = id;
           };
           for (let y = base; y <= top; y++) put(tx, y, tz, LOG);
-          for (let dy = big ? -3 : -2; dy <= 1; dy++) {
-            const r = dy <= -1 ? (big ? 3 : 2) : (dy === 0 && big ? 2 : 1);
-            for (let dx = -r; dx <= r; dx++)
-              for (let dz = -r; dz <= r; dz++) {
-                if (dx === 0 && dz === 0 && dy <= 0) continue;
-                if (Math.abs(dx) === r && Math.abs(dz) === r && N.hash2(this.seed, tx + dx * 31, (tz + dz * 17) ^ (top + dy)) < 0.4) continue;
-                put(tx + dx, top + dy + 1, tz + dz, LEAVES, true);
+
+          if (biome === "taiga") {
+            // spruce: stacked cone of needle layers, pointed tip
+            const RADII = [0, 1, 1, 2, 2, 3];
+            put(tx, top + 2, tz, SPRUCE_LEAVES, true);
+            for (let dy = 0; dy < Math.min(RADII.length, trunk - 1); dy++) {
+              const r = RADII[dy];
+              for (let dx = -r; dx <= r; dx++)
+                for (let dz = -r; dz <= r; dz++) {
+                  if (dx === 0 && dz === 0 && dy > 0) continue;
+                  put(tx + dx, top + 1 - dy, tz + dz, SPRUCE_LEAVES, true);
+                }
+            }
+          } else if (biome === "savanna") {
+            // acacia: flat, wide umbrella crown
+            for (let dx = -3; dx <= 3; dx++)
+              for (let dz = -3; dz <= 3; dz++) {
+                if (Math.abs(dx) === 3 && Math.abs(dz) === 3) continue;
+                put(tx + dx, top + 1, tz + dz, LEAVES, true);
               }
+            for (let dx = -1; dx <= 1; dx++)
+              for (let dz = -1; dz <= 1; dz++)
+                put(tx + dx, top + 2, tz + dz, LEAVES, true);
+          } else {
+            // oak / jungle giant: rounded crown (jungle one size bigger)
+            const big = biome === "jungle" || trunk >= 7;
+            const wide = biome === "jungle" ? 1 : 0;
+            for (let dy = (big ? -3 : -2) - wide; dy <= 1; dy++) {
+              const r = (dy <= -1 ? (big ? 3 : 2) : (dy === 0 && big ? 2 : 1)) + (dy <= -1 ? wide : 0);
+              for (let dx = -r; dx <= r; dx++)
+                for (let dz = -r; dz <= r; dz++) {
+                  if (dx === 0 && dz === 0 && dy <= 0) continue;
+                  if (Math.abs(dx) === r && Math.abs(dz) === r && N.hash2(this.seed, tx + dx * 31, (tz + dz * 17) ^ (top + dy)) < 0.4) continue;
+                  put(tx + dx, top + dy + 1, tz + dz, LEAVES, true);
+                }
+            }
           }
         }
       }
 
-      // Flowers on grassy meadows: deterministic patches via a meadow noise.
+      // cacti: small columns scattered on open desert sand
+      for (let lz = 0; lz < CHUNK; lz++)
+        for (let lx = 0; lx < CHUNK; lx++) {
+          const wx = x0 + lx, wz = z0 + lz;
+          if (this.biomeAt(wx, wz) !== "desert") continue;
+          const h = this.heightAt(wx, wz);
+          if (h <= WATER_LEVEL + 2 || h >= SNOW_LINE) continue;
+          const r = N.hash2(this.seed + 5151, wx, wz);
+          if (r >= 0.005) continue;
+          const ch = 2 + ((r * 1000) | 0) % 2;   // 2-3 tall
+          for (let y = h + 1; y <= Math.min(h + ch, HEIGHT - 1); y++) {
+            const i = this.blockIndex(lx, y, lz);
+            if (data[i] === AIR) data[i] = CACTUS;
+          }
+        }
+
+      // Flowers: dense fields on meadows, sparse strays in forest/jungle.
       const POPPY = 24, DANDELION = 25;
       for (let lz = 0; lz < CHUNK; lz++)
         for (let lx = 0; lx < CHUNK; lx++) {
           const wx = x0 + lx, wz = z0 + lz;
           const h = this.heightAt(wx, wz);
           if (h <= WATER_LEVEL + 2 || h >= SNOW_LINE - 4) continue;
+          const biome = this.biomeAt(wx, wz);
+          const chance = biome === "meadow" ? 0.1
+                       : (biome === "forest" || biome === "jungle") ? 0.012 : 0;
+          if (!chance) continue;
           if (data[this.blockIndex(lx, h, lz)] !== GRASS) continue;
           if (data[this.blockIndex(lx, h + 1, lz)] !== AIR) continue;
-          // dense flower fields in meadow patches, sparse strays elsewhere
-          const meadow = N.fbm2(this.seed + 606, wx * 0.01, wz * 0.01, 2);
-          const chance = meadow > 0.5 ? 0.14 : 0.012;
           const r = N.hash2(this.seed + 707, wx, wz);
           if (r >= chance) continue;
           data[this.blockIndex(lx, h + 1, lz)] = r < chance * 0.45 ? POPPY : DANDELION;

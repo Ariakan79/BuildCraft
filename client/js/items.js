@@ -36,10 +36,11 @@
     26: "Door", 27: "Door", 28: "Door (open)", 29: "Door (open)",
     30: "Trapdoor", 31: "Trapdoor (open)", 32: "Window", 33: "Chest",
     34: "Roof", 35: "Roof", 36: "Roof", 37: "Roof", 38: "Bed", 39: "Torch", 40: "Bed",
+    41: "Spruce Leaves", 42: "Cactus", 43: "Dry Grass",
   };
 
   // blocks offered in the creative "Blocks" tab (tools must be crafted)
-  const PALETTE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16, 17, 24, 25, 26, 30, 32, 33, 34, 38, 39];
+  const PALETTE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16, 17, 24, 25, 26, 30, 32, 33, 34, 38, 39, 41, 42, 43];
 
   // breaking rules: hard = seconds by hand, tool = preferred tool class,
   // needsTool = no drop without the right tool (of at least minTier),
@@ -78,6 +79,9 @@
     38: { hard: 1,    drops: 38 },
     39: { hard: 0.05, drops: 39 },     // torches pop instantly
     40: { hard: 1,    drops: 38 },     // bed head drops the bed item
+    41: { hard: 0.35, drops: null },
+    42: { hard: 0.6,  drops: 42 },
+    43: { hard: 0.9,  tool: "shovel", drops: 2 },
   };
 
   // --- pixel icons (8x8 art, scaled to 16) ---------------------------------

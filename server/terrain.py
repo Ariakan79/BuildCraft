@@ -15,7 +15,7 @@ HEIGHT = 96
 # solid block ids — excludes air 0, water 10/18/20-23, fire 19, flowers 24/25,
 # open doors/trapdoors 28/29/31; see client blocks.js
 SOLID_IDS = {1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17,
-             26, 27, 30, 32, 33, 34, 35, 36, 37, 38, 40}
+             26, 27, 30, 32, 33, 34, 35, 36, 37, 38, 40, 41, 42, 43}
 
 
 def _hash2(seed: int, x: int, y: int) -> float:
@@ -83,6 +83,20 @@ class Terrain:
             if len(self._heights) > 200_000:   # bound the cache
                 self._heights.clear()
         return h
+
+    def biome_at(self, x: int, z: int) -> str:
+        """Bit-exact mirror of client world.js biomeAt (temperature+moisture)."""
+        t = _fbm2(self.seed + 1717, x * 0.0035, z * 0.0035, 2)
+        m = _fbm2(self.seed + 2929, x * 0.0035, z * 0.0035, 2)
+        if t < 0.42:
+            return "taiga"
+        if t > 0.56:
+            if m < 0.43:
+                return "desert"
+            if m < 0.58:
+                return "savanna"
+            return "jungle"
+        return "meadow" if m < 0.51 else "forest"
 
     def is_solid(self, edits: dict, x: int, y: int, z: int) -> bool:
         """Terrain + player edits; trees are ignored (mobs may clip trunks)."""

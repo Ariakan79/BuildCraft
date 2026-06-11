@@ -470,7 +470,8 @@
     };
 
     MC.player = new MC.Player(MC.world, camera, canvas);
-    const s = MC.world.spawnPoint();
+    if (initMsg.spawn) MC.spawn = { x: initMsg.spawn[0], y: initMsg.spawn[1], z: initMsg.spawn[2] };
+    const s = MC.spawn || MC.world.spawnPoint();
     MC.player.pos.set(s.x, s.y, s.z);
     MC.player.enabled = true;
     scene.add(MC.player.highlight);

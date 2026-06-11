@@ -43,8 +43,9 @@ WORLD_HEIGHT = 96
 DAY_LENGTH = 600            # must match client config.js
 # no sea water/bedrock/derived flow water; 19 = fire (lighter), 20 = water source,
 # 24/25 = flowers, 26-29 door parts, 30/31 trapdoor, 32 window, 33 chest,
-# 34-37 roof slopes, 38/40 bed foot/head, 39 torch
-PLACEABLE = set(range(0, 10)) | set(range(12, 18)) | {19, 20} | set(range(24, 41))
+# 34-37 roof slopes, 38/40 bed foot/head, 39 torch, 41 spruce leaves,
+# 42 cactus, 43 dry grass
+PLACEABLE = set(range(0, 10)) | set(range(12, 18)) | {19, 20} | set(range(24, 44))
 FIRE_ID = 19
 FIRE_MAX_AGE = 12           # seconds before the server extinguishes a fire edit
 MAX_PLAYERS = 32
@@ -66,6 +67,7 @@ class World:
         self.fire_times: dict[str, float] = {}   # fire edit key -> placement time
         self.inventories: dict[str, list] = {}   # player name (lower) -> slots
         self.chests: dict[str, list] = {}        # "x,y,z" -> chest slots
+        self.spawns: dict[str, list] = {}        # player name (lower) -> bed spawn [x,y,z]
         self.dirty = False
         self.t0 = time.monotonic()
         self.time_offset = DAY_LENGTH * 0.3   # start mid-morning
@@ -96,6 +98,7 @@ class World:
             self.edits = data.get("edits", {})
             self.inventories = data.get("inventories", {})
             self.chests = data.get("chests", {})
+            self.spawns = data.get("spawns", {})
             self.time_offset = data.get("time", self.time_offset)
             # fires that survived a restart start aging now
             now = time.monotonic()
@@ -113,6 +116,7 @@ class World:
             "edits": self.edits,
             "inventories": self.inventories,
             "chests": self.chests,
+            "spawns": self.spawns,
             "time": self.world_time(),
         }))
         tmp.replace(WORLD_FILE)
@@ -194,6 +198,7 @@ async def handle_player(ws):
         "time": world.world_time(),
         "edits": world.edits,
         "inv": world.inventories.get(player["name"].lower()),
+        "spawn": world.spawns.get(player["name"].lower()),
         "players": [player_public(p) for p in players.values()],
     }))
     await broadcast({"t": "join", "player": player_public(player)}, exclude=ws)
@@ -287,6 +292,19 @@ async def handle_message(ws, player: dict, msg: dict):
                 clean.append(0)
         world.inventories[player["name"].lower()] = clean
         world.dirty = True
+
+    elif t == "sleep":
+        # using a bed sets the player's personal spawn point (and the client
+        # skips the night via the regular /time path)
+        try:
+            x, y, z = int(msg["x"]), int(msg["y"]), int(msg["z"])
+        except (KeyError, ValueError, TypeError):
+            return
+        if abs(x) > 100_000 or abs(z) > 100_000 or not (1 <= y < WORLD_HEIGHT):
+            return
+        world.spawns[player["name"].lower()] = [x + 0.5, y + 1.0, z + 0.5]
+        world.dirty = True
+        await ws.send(json.dumps({"t": "spawn_set", "p": world.spawns[player["name"].lower()]}))
 
     elif t == "chest_open":
         try:

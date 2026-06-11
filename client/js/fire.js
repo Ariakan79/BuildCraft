@@ -5,7 +5,7 @@
 (function () {
   const FIRE = 19, AIR = 0;
   // flammable block id -> ignite chance per tick (leaves catch fastest)
-  const FLAMMABLE = { 5: 0.4, 6: 0.3, 7: 0.75, 12: 0.4 };
+  const FLAMMABLE = { 5: 0.4, 6: 0.3, 7: 0.75, 12: 0.4, 41: 0.75 };
   const MAX_FIRES = 300;   // owned fires, hard cap
   const MAX_DIST = 24;     // max spread distance from the ignition point
   const TICK_MS = 400;

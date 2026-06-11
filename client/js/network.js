@@ -102,6 +102,10 @@
         case "chest":
           MC.invui.onChestData(m);
           break;
+        case "spawn_set":
+          MC.spawn = { x: m.p[0], y: m.p[1], z: m.p[2] };
+          MC.ui.addChat(null, "Spawn point set to this bed.", true);
+          break;
         case "drop":
           if (MC.inv.add(m.id, m.n) === 0)
             MC.ui.addChat(null, `+${m.n} ${MC.items.name(m.id)}`, true);

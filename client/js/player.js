@@ -463,11 +463,11 @@
         }
       }
       if (this.hp <= 0) {
-        const s = this.world.spawnPoint();
+        const s = MC.spawn || this.world.spawnPoint();
         this.pos.set(s.x, s.y, s.z);
         this.vel.set(0, 0, 0);
         this.hp = 20;
-        MC.ui.addChat(null, "You died! Respawned at spawn.", true);
+        MC.ui.addChat(null, MC.spawn ? "You died! Respawned at your bed." : "You died! Respawned at spawn.", true);
       }
       MC.ui.renderHearts();
     }
@@ -556,13 +556,12 @@
         MC.invui.openChest(t.x, t.y, t.z);
         return true;
       }
-      if (id === 38 || id === 40) {          // bed: sleep through the night
+      if (id === 38 || id === 40) {          // bed: set spawn + sleep at night
+        MC.net.send({ t: "sleep", x: t.x, y: t.y, z: t.z });
         const tod = MC.timeOfDay();
         if (tod > 0.5 && tod < 0.995) {
           MC.net.send({ t: "cmd", text: "/time sunrise" });
           MC.ui.addChat(null, "You sleep... and wake at dawn.", true);
-        } else {
-          MC.ui.addChat(null, "You can only sleep at night.", true);
         }
         return true;
       }
