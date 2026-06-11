@@ -517,25 +517,14 @@
 
     placeBlock() {
       const t = this.target;
-      if (!t) return;
       const held = this.heldStack();
       const def = held && MC.items.get(held.id);
-      if (def && def.class === "lighter") {
-        if (!MC.fire.ignite(t.px, t.py, t.pz)) return;
-        if (!MC.creative && held.dur !== undefined) {
-          held.dur -= 1;
-          if (held.dur <= 0) {
-            MC.inv.slots[this.hotbarIndex] = null;
-            MC.ui.addChat(null, "Your Lighter broke!", true);
-          }
-          MC.inv.changed();
-        }
-        return;
-      }
-      // interactive blocks: right click toggles doors/trapdoors, opens chests
-      if (this.interact(t)) { MC.swingArm && MC.swingArm(); return; }
 
-      if (held && def && def.kind === "food") {   // eat: restores hunger + hearts
+      // interactive blocks first: right click toggles doors/trapdoors, chests
+      if (t && this.interact(t)) { MC.swingArm && MC.swingArm(); return; }
+
+      // eating needs no block target — works while looking anywhere
+      if (held && def && def.kind === "food") {
         if (this.hp >= 20 && this.hunger >= 20) {
           MC.ui.addChat(null, "You are already full.", true);
           return;
@@ -547,6 +536,20 @@
         MC.ui.renderHunger();
         MC.swingArm && MC.swingArm();
         MC.sfx.eat();
+        return;
+      }
+
+      if (!t) return;
+      if (def && def.class === "lighter") {
+        if (!MC.fire.ignite(t.px, t.py, t.pz)) return;
+        if (!MC.creative && held.dur !== undefined) {
+          held.dur -= 1;
+          if (held.dur <= 0) {
+            MC.inv.slots[this.hotbarIndex] = null;
+            MC.ui.addChat(null, "Your Lighter broke!", true);
+          }
+          MC.inv.changed();
+        }
         return;
       }
 
