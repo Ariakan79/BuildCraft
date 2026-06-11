@@ -1,0 +1,389 @@
+// World data: chunk storage, deterministic terrain generation, block edits.
+// Every client generates identical terrain from the server's seed; the server
+// only stores and relays the edits players make on top of it.
+(function () {
+  const { CHUNK, HEIGHT, WATER_LEVEL } = MC.CFG;
+  const N = MC.noise;
+
+  const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, LEAVES = 7, SAND = 8, WATER = 10, BEDROCK = 11, LOG = 6;
+  const SNOWGRASS = 14, COAL_ORE = 15, IRON_ORE = 16;
+  // flow water: a SOURCE emits water that FALLs down and spreads 3 tiles
+  // sideways (L3 -> L2 -> L1, weakening). Flow cells are *derived*, never
+  // sent over the network: every client recomputes them from terrain + edits.
+  const FALL = 18, SOURCE = 20, L1 = 21, L2 = 22, L3 = 23;
+  const FLOW_RANK = { [FALL]: 4, [L3]: 3, [L2]: 2, [L1]: 1 };
+  const FLOW_DRIFT = 12;        // max horizontal distance water travels from its source
+  const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
+  const SNOW_LINE = 62;   // grass tops above this height get snow
+
+  class World {
+    constructor(seed) {
+      this.seed = seed | 0;
+      this.chunks = new Map();      // "cx,cz" -> Uint8Array
+      this.heights = new Map();     // "x,z" -> terrain height (cache)
+      this.edits = new Map();       // "x,y,z" -> block id (server-authoritative)
+      this.dirty = new Set();       // chunk keys needing remesh
+    }
+
+    key(cx, cz) { return cx + "," + cz; }
+    blockIndex(x, y, z) { return x + z * CHUNK + y * CHUNK * CHUNK; }
+
+    heightAt(x, z) {
+      const k = x + "," + z;
+      let h = this.heights.get(k);
+      if (h === undefined) {
+        const s = this.seed;
+        const continent = N.fbm2(s, x * 0.0015, z * 0.0015, 3);        // oceans vs land masses
+        const erosion = N.fbm2(s + 3163, x * 0.004, z * 0.004, 3);     // where mountain ranges rise
+        const hills = N.fbm2(s + 7777, x * 0.02, z * 0.02, 4);         // local relief
+        let ridge = 1 - Math.abs(N.fbm2(s + 555, x * 0.007, z * 0.007, 4) * 2 - 1);
+        ridge = ridge * ridge * ridge;                                  // sharpen into peaks
+        let mfac = Math.max(0, Math.min(1, (erosion - 0.42) * 4));      // mountain-range mask
+        mfac = mfac * mfac * (3 - 2 * mfac);
+        h = 20 + (continent - 0.5) * 70 + hills * 12 + ridge * mfac * 58;
+        // cliff walls: a narrow noise band lifts the terrain sharply, carving
+        // near-vertical faces and plateaus (waterfall sites, gorges at rivers)
+        const cliff = N.fbm2(s + 4099, x * 0.005, z * 0.005, 3);
+        let cf = Math.max(0, Math.min(1, (cliff - 0.54) / 0.03));
+        cf = cf * cf * (3 - 2 * cf);
+        h += cf * (8 + mfac * 10) * Math.max(0, Math.min(1, (h - 25) / 10));
+        // river valleys: carve down toward water level where the river noise
+        // crosses its midline, cutting canyons through the mountain ranges
+        const rv = Math.abs(N.fbm2(s + 9001, x * 0.003, z * 0.003, 2) * 2 - 1);
+        if (rv < 0.085) {
+          let t = 1 - rv / 0.085;
+          t = t * t * (3 - 2 * t);
+          const vfloor = WATER_LEVEL - 3;
+          if (h > vfloor) h = h - (h - vfloor) * t * 0.9;
+        }
+        h = Math.max(2, Math.min(HEIGHT - 6, Math.floor(h)));
+        this.heights.set(k, h);
+      }
+      return h;
+    }
+
+    // Deterministic tree placement: a tree grows at (x,z) iff its hash is a
+    // strict local maximum in a 5x5 neighbourhood (guarantees spacing) and
+    // the column is grassy land above water.
+    treeAt(x, z) {
+      const h = this.heightAt(x, z);
+      if (h <= WATER_LEVEL + 1 || h >= HEIGHT - 12) return 0;
+      // forest noise modulates density: dense woods to near-treeless plains
+      const forest = N.fbm2(this.seed + 31337, x * 0.008, z * 0.008, 2);
+      const threshold = 0.9995 - 0.014 * forest * forest;
+      const v = N.hash2(this.seed + 999, x, z);
+      if (v < threshold) return 0;
+      for (let dx = -2; dx <= 2; dx++)
+        for (let dz = -2; dz <= 2; dz++) {
+          if (dx === 0 && dz === 0) continue;
+          if (N.hash2(this.seed + 999, x + dx, z + dz) >= v) return 0;
+        }
+      return 5 + Math.floor(N.hash2(this.seed + 4242, x, z) * 4); // trunk height 5-8
+    }
+
+    // --- flow water -------------------------------------------------------
+    // Geometry for the flow sim: terrain heightmap + edits, ignoring trees
+    // and other water, so the result is identical on every client.
+    flowSolid(x, y, z) {
+      if (y < 1) return true;
+      if (y >= HEIGHT) return false;
+      const e = this.edits.get(x + "," + y + "," + z);
+      if (e !== undefined) return e !== AIR && e !== SOURCE;
+      return y <= this.heightAt(x, z);
+    }
+
+    // Natural spring at (x,z)? Returns the source cell y, or 0.
+    springAt(x, z) {
+      if (N.hash2(this.seed + 20011, x, z) >= 0.01) return 0;
+      const hs = this.heightAt(x, z);
+      if (hs < WATER_LEVEL + 14) return 0;
+      let drop = 0;   // springs only on steep ground
+      for (let dz = -3; dz <= 3; dz++)
+        for (let dx = -3; dx <= 3; dx++)
+          drop = Math.max(drop, hs - this.heightAt(x + dx, z + dz));
+      if (drop < 6) return 0;
+      const o = this.edits.get(x + "," + (hs + 1) + "," + z);
+      if (o !== undefined && o !== SOURCE) return 0;   // replaced by an edit
+      return hs + 1;
+    }
+
+    // Steady-state flow emitted by one source. Water carries a strength of
+    // 3..1: it falls while the cell below is passable, spreads sideways with
+    // strength-1 per tile when grounded, and loses one strength each time it
+    // tips over an edge — so it weakens along the way and cascades die out.
+    flowFrom(sx, sy, sz) {
+      const out = new Map();
+      if (this.flowSolid(sx, sy + 1, sz)) return out;  // sealed: a block on top
+      const LVL = [0, L1, L2, L3];
+      const best = new Map();
+      const q = [];
+      const push = (x, y, z, lvl, falling) => {
+        if (lvl < 1 || y < 1 ||
+            Math.abs(x - sx) > FLOW_DRIFT || Math.abs(z - sz) > FLOW_DRIFT) return;
+        const k = x + "," + y + "," + z;
+        const s = falling ? 10 + lvl : lvl;   // falling dominates spread
+        if ((best.get(k) || 0) >= s) return;
+        best.set(k, s);
+        out.set(k, falling ? FALL : LVL[lvl]);
+        q.push([x, y, z, lvl, falling]);
+      };
+      if (!this.flowSolid(sx, sy - 1, sz)) push(sx, sy - 1, sz, 3, true);
+      else for (const [dx, dz] of DIRS)
+        if (!this.flowSolid(sx + dx, sy, sz + dz)) push(sx + dx, sy, sz + dz, 3, false);
+      let guard = 4000;
+      while (q.length && guard-- > 0) {
+        const [x, y, z, lvl, falling] = q.shift();
+        if (y <= WATER_LEVEL && this.heightAt(x, z) < WATER_LEVEL) continue; // joined the sea
+        if (!this.flowSolid(x, y - 1, z)) {
+          push(x, y - 1, z, falling ? lvl : lvl - 1, true);
+          continue;
+        }
+        const next = falling ? lvl : lvl - 1;  // a landed fall spreads at its strength
+        for (const [dx, dz] of DIRS)
+          if (!this.flowSolid(x + dx, y, z + dz)) push(x + dx, y, z + dz, next, false);
+      }
+      return out;
+    }
+
+    // All sources whose water can reach within `pad` of (ex,ez):
+    // natural springs (hash) + player-placed source blocks (edits).
+    collectSources(ex, ez, pad) {
+      const r = pad + FLOW_DRIFT;
+      const sources = [];
+      for (let z = ez - r; z <= ez + r; z++)
+        for (let x = ex - r; x <= ex + r; x++) {
+          const sy = this.springAt(x, z);
+          if (sy) sources.push([x, sy, z]);
+        }
+      for (const [k, id] of this.edits) {
+        if (id !== SOURCE) continue;
+        const [x, y, z] = k.split(",").map(Number);
+        if (Math.abs(x - ex) <= r && Math.abs(z - ez) <= r
+            && !sources.some(([a, b, c]) => a === x && b === y && c === z))
+          sources.push([x, y, z]);
+      }
+      return sources;
+    }
+
+    // Recompute flow water around an edit: clear the box the change can
+    // affect, then rewrite every source whose water may cross it. Runs on
+    // every client when the (identical) edit arrives -> identical water.
+    updateWater(ex, ez) {
+      const sources = this.collectSources(ex, ez, FLOW_DRIFT);
+      if (!sources.length) return;   // no sources in reach -> no flow to update
+      const isFlow = (id) => FLOW_RANK[id] !== undefined;
+      const changed = new Set();
+      const box = 2 * FLOW_DRIFT;
+      for (let cx = Math.floor((ex - box) / CHUNK); cx <= Math.floor((ex + box) / CHUNK); cx++)
+        for (let cz = Math.floor((ez - box) / CHUNK); cz <= Math.floor((ez + box) / CHUNK); cz++) {
+          const c = this.chunks.get(this.key(cx, cz));
+          if (!c) continue;
+          const lx0 = Math.max(0, ex - box - cx * CHUNK), lx1 = Math.min(CHUNK - 1, ex + box - cx * CHUNK);
+          const lz0 = Math.max(0, ez - box - cz * CHUNK), lz1 = Math.min(CHUNK - 1, ez + box - cz * CHUNK);
+          if (lx0 > lx1 || lz0 > lz1) continue;
+          for (let y = 1; y < HEIGHT; y++)
+            for (let lz = lz0; lz <= lz1; lz++)
+              for (let lx = lx0; lx <= lx1; lx++) {
+                const i = this.blockIndex(lx, y, lz);
+                if (isFlow(c[i])) { c[i] = AIR; changed.add(this.key(cx, cz)); }
+              }
+        }
+      for (const [sx, sy, sz] of sources) {
+        for (const [k, id] of this.flowFrom(sx, sy, sz)) {
+          const [x, y, z] = k.split(",").map(Number);
+          const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
+          const c = this.chunks.get(this.key(cx, cz));
+          if (!c) continue;
+          const i = this.blockIndex(x - cx * CHUNK, y, z - cz * CHUNK);
+          if (c[i] === AIR) { c[i] = id; changed.add(this.key(cx, cz)); }
+        }
+      }
+      for (const k of changed) this.dirty.add(k);
+    }
+
+    genChunk(cx, cz) {
+      const data = new Uint8Array(CHUNK * CHUNK * HEIGHT);
+      const x0 = cx * CHUNK, z0 = cz * CHUNK;
+
+      for (let lz = 0; lz < CHUNK; lz++) {
+        for (let lx = 0; lx < CHUNK; lx++) {
+          const wx = x0 + lx, wz = z0 + lz;
+          const h = this.heightAt(wx, wz);
+          const beach = h <= WATER_LEVEL + 2;
+          for (let y = 0; y <= h; y++) {
+            let id;
+            if (y === 0) id = BEDROCK;
+            else if (y < h - 3) {
+              id = STONE;
+              // deterministic ore scatter: iron deep, coal in the upper stone
+              const r = N.hash2(this.seed + 811 + y * 101, wx, wz);
+              if (y < 28 && r < 0.007) id = IRON_ORE;
+              else if (y < 44 && r < 0.02) id = COAL_ORE;
+            }
+            else if (y < h) id = beach ? SAND : DIRT;
+            else id = beach ? SAND : (h >= SNOW_LINE ? SNOWGRASS : GRASS);
+            data[this.blockIndex(lx, y, lz)] = id;
+          }
+          for (let y = h + 1; y <= WATER_LEVEL; y++)
+            data[this.blockIndex(lx, y, lz)] = WATER;
+        }
+      }
+
+      // Flow water: natural springs + player-placed sources within reach of
+      // this chunk; their emitted flow (flowFrom) is written into air cells.
+      const writeFlow = (wx, wy, wz, id) => {
+        const lx = wx - x0, lz = wz - z0;
+        if (lx < 0 || lx >= CHUNK || lz < 0 || lz >= CHUNK || wy < 1 || wy >= HEIGHT) return;
+        const i = this.blockIndex(lx, wy, lz);
+        if (data[i] === AIR) data[i] = id;
+      };
+      for (const [sx, sy, sz] of this.collectSources(x0 + CHUNK / 2, z0 + CHUNK / 2, CHUNK)) {
+        if (this.springAt(sx, sz) === sy) writeFlow(sx, sy, sz, SOURCE);
+        for (const [k, id] of this.flowFrom(sx, sy, sz)) {
+          const [wx, wy, wz] = k.split(",").map(Number);
+          writeFlow(wx, wy, wz, id);
+        }
+      }
+
+      // Trees: scan with margin so canopies crossing chunk borders are included.
+      for (let tz = z0 - 3; tz < z0 + CHUNK + 3; tz++) {
+        for (let tx = x0 - 3; tx < x0 + CHUNK + 3; tx++) {
+          const trunk = this.treeAt(tx, tz);
+          if (!trunk) continue;
+          const big = trunk >= 7;            // tall trees get a wider, deeper crown
+          const base = this.heightAt(tx, tz) + 1;
+          const top = base + trunk - 1;
+          const put = (wx, wy, wz, id, keepExisting) => {
+            const lx = wx - x0, lz = wz - z0;
+            if (lx < 0 || lx >= CHUNK || lz < 0 || lz >= CHUNK || wy < 0 || wy >= HEIGHT) return;
+            const i = this.blockIndex(lx, wy, lz);
+            if (keepExisting && data[i] !== AIR) return;
+            data[i] = id;
+          };
+          for (let y = base; y <= top; y++) put(tx, y, tz, LOG);
+          for (let dy = big ? -3 : -2; dy <= 1; dy++) {
+            const r = dy <= -1 ? (big ? 3 : 2) : (dy === 0 && big ? 2 : 1);
+            for (let dx = -r; dx <= r; dx++)
+              for (let dz = -r; dz <= r; dz++) {
+                if (dx === 0 && dz === 0 && dy <= 0) continue;
+                if (Math.abs(dx) === r && Math.abs(dz) === r && N.hash2(this.seed, tx + dx * 31, (tz + dz * 17) ^ (top + dy)) < 0.4) continue;
+                put(tx + dx, top + dy + 1, tz + dz, LEAVES, true);
+              }
+          }
+        }
+      }
+
+      // Flowers on grassy meadows: deterministic patches via a meadow noise.
+      const POPPY = 24, DANDELION = 25;
+      for (let lz = 0; lz < CHUNK; lz++)
+        for (let lx = 0; lx < CHUNK; lx++) {
+          const wx = x0 + lx, wz = z0 + lz;
+          const h = this.heightAt(wx, wz);
+          if (h <= WATER_LEVEL + 2 || h >= SNOW_LINE - 4) continue;
+          if (data[this.blockIndex(lx, h, lz)] !== GRASS) continue;
+          if (data[this.blockIndex(lx, h + 1, lz)] !== AIR) continue;
+          // dense flower fields in meadow patches, sparse strays elsewhere
+          const meadow = N.fbm2(this.seed + 606, wx * 0.01, wz * 0.01, 2);
+          const chance = meadow > 0.5 ? 0.14 : 0.012;
+          const r = N.hash2(this.seed + 707, wx, wz);
+          if (r >= chance) continue;
+          data[this.blockIndex(lx, h + 1, lz)] = r < chance * 0.45 ? POPPY : DANDELION;
+        }
+
+      // Apply server-side edits that fall into this chunk.
+      for (const [k, id] of this.edits) {
+        const [ex, ey, ez] = k.split(",").map(Number);
+        if (ex >= x0 && ex < x0 + CHUNK && ez >= z0 && ez < z0 + CHUNK)
+          data[this.blockIndex(ex - x0, ey, ez - z0)] = id;
+      }
+      return data;
+    }
+
+    ensureChunk(cx, cz) {
+      const k = this.key(cx, cz);
+      let c = this.chunks.get(k);
+      if (!c) {
+        c = this.genChunk(cx, cz);
+        this.chunks.set(k, c);
+      }
+      return c;
+    }
+
+    getBlock(x, y, z) {
+      if (y < 0) return BEDROCK;
+      if (y >= HEIGHT) return AIR;
+      const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
+      const c = this.chunks.get(this.key(cx, cz));
+      if (!c) {
+        // Chunk not generated: cheap answer from the heightmap (good enough
+        // for meshing edges and physics far from loaded terrain).
+        const h = this.heightAt(x, z);
+        if (y <= h) return STONE;
+        return y <= WATER_LEVEL ? WATER : AIR;
+      }
+      return c[this.blockIndex(x - cx * CHUNK, y, z - cz * CHUNK)];
+    }
+
+    // Set a block and mark affected chunks for remeshing.
+    setBlock(x, y, z, id, fromServer) {
+      if (y < 1 || y >= HEIGHT) return;
+      const prev = this.getBlock(x, y, z);
+      this.edits.set(x + "," + y + "," + z, id);
+      // torch/fire light is baked into vertex colors with ~9 block reach:
+      // remesh the full neighbourhood when a light source appears/disappears
+      if (id === 39 || id === 19 || prev === 39 || prev === 19) {
+        const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
+        for (let dx = -1; dx <= 1; dx++)
+          for (let dz = -1; dz <= 1; dz++)
+            if (this.chunks.has(this.key(cx + dx, cz + dz)))
+              this.dirty.add(this.key(cx + dx, cz + dz));
+      }
+      const cx = Math.floor(x / CHUNK), cz = Math.floor(z / CHUNK);
+      const c = this.chunks.get(this.key(cx, cz));
+      if (c) c[this.blockIndex(x - cx * CHUNK, y, z - cz * CHUNK)] = id;
+      this.dirty.add(this.key(cx, cz));
+      const lx = x - cx * CHUNK, lz = z - cz * CHUNK;
+      if (lx === 0) this.dirty.add(this.key(cx - 1, cz));
+      if (lx === CHUNK - 1) this.dirty.add(this.key(cx + 1, cz));
+      if (lz === 0) this.dirty.add(this.key(cx, cz - 1));
+      if (lz === CHUNK - 1) this.dirty.add(this.key(cx, cz + 1));
+      // every edit may seal/unseal/divert water (runs identically on all clients)
+      this.updateWater(x, z);
+    }
+
+    isSolidAt(x, y, z) {
+      return MC.blocks.isSolid(this.getBlock(Math.floor(x), Math.floor(y), Math.floor(z)));
+    }
+
+    isWaterAt(x, y, z) {
+      const id = this.getBlock(Math.floor(x), Math.floor(y), Math.floor(z));
+      // L1 is a shallow trickle — walk through it without swimming
+      return id === WATER || id === FALL || id === SOURCE || id === L2 || id === L3;
+    }
+
+    // Reset to pure generated terrain: drop all edits, regenerate loaded chunks.
+    wipeEdits() {
+      this.edits.clear();
+      for (const k of this.chunks.keys()) {
+        const [cx, cz] = k.split(",").map(Number);
+        this.chunks.set(k, this.genChunk(cx, cz));
+        this.dirty.add(k);
+      }
+    }
+
+    spawnPoint() {
+      // Walk outward from origin in expanding rings until we find dry land.
+      for (let r = 0; r < 256; r += 2) {
+        for (let i = -r; i <= r; i += 2) {
+          for (const [x, z] of [[i, -r], [i, r], [-r, i], [r, i]]) {
+            const h = this.heightAt(x, z);
+            if (h > WATER_LEVEL + 1) return { x: x + 0.5, y: h + 2.5, z: z + 0.5 };
+          }
+        }
+      }
+      return { x: 0.5, y: HEIGHT - 4, z: 0.5 };
+    }
+  }
+
+  MC.World = World;
+})();

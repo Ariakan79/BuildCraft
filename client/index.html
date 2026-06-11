@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>MC2 — Browser Voxel Multiplayer</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  html, body { width: 100%; height: 100%; overflow: hidden; background: #000; font-family: 'Segoe UI', Arial, sans-serif; }
+  #game { display: block; width: 100%; height: 100%; }
+
+  #crosshair {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: 20px; height: 20px; pointer-events: none; z-index: 5;
+  }
+  #crosshair::before, #crosshair::after {
+    content: ""; position: absolute; background: rgba(255,255,255,.85);
+    mix-blend-mode: difference;
+  }
+  #crosshair::before { left: 9px; top: 0; width: 2px; height: 20px; }
+  #crosshair::after { left: 0; top: 9px; width: 20px; height: 2px; }
+
+  #hotbar {
+    position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%);
+    display: flex; gap: 4px; z-index: 5; pointer-events: none;
+  }
+  .slot {
+    width: 52px; height: 52px; border: 2px solid rgba(0,0,0,.6);
+    background: rgba(20,20,20,.55); border-radius: 4px; position: relative;
+  }
+  .slot.sel { border-color: #fff; box-shadow: 0 0 8px rgba(255,255,255,.6); }
+  .slot canvas { width: 100%; height: 100%; image-rendering: pixelated; }
+  .slot .key {
+    position: absolute; left: 3px; top: 1px; color: #ddd; font-size: 11px;
+    text-shadow: 1px 1px 0 #000;
+  }
+  .slot .count, .islot .count {
+    position: absolute; right: 3px; bottom: 1px; color: #fff; font-size: 13px;
+    font-weight: 700; text-shadow: 1px 1px 0 #000; pointer-events: none;
+  }
+
+  #mineprog {
+    position: fixed; left: 50%; top: calc(50% + 24px); transform: translateX(-50%);
+    width: 90px; height: 7px; background: rgba(0,0,0,.55); border-radius: 3px;
+    display: none; z-index: 5; pointer-events: none; overflow: hidden;
+  }
+  #mineprog div { height: 100%; background: #e8e8e8; width: 0; }
+
+  /* --- inventory menu ---------------------------------------------------- */
+  #invmenu {
+    position: fixed; inset: 0; z-index: 24; display: none; align-items: center;
+    justify-content: center; background: rgba(0,0,0,.5);
+  }
+  #invmenu .panel {
+    background: rgba(14, 18, 26, .96); border: 1px solid rgba(255,255,255,.18);
+    border-radius: 10px; padding: 18px 22px; color: #eee; width: 600px;
+    max-height: 84vh; overflow-y: auto;
+  }
+  #invtabs { display: flex; gap: 6px; margin-bottom: 14px; }
+  #invtabs button {
+    padding: 8px 20px; border: none; border-radius: 6px 6px 0 0; cursor: pointer;
+    background: rgba(255,255,255,.08); color: #aaa; font-size: 14px;
+  }
+  #invtabs button.active { background: rgba(255,255,255,.2); color: #fff; }
+  .invgrid { display: grid; grid-template-columns: repeat(9, 52px); gap: 4px; }
+  .islot {
+    width: 52px; height: 52px; border: 2px solid rgba(255,255,255,.12);
+    background: rgba(0,0,0,.4); border-radius: 4px; position: relative;
+    cursor: pointer;
+  }
+  .islot:hover { border-color: rgba(255,255,255,.5); }
+  .islot.sel { border-color: #fff; }
+  .islot canvas { width: 100%; height: 100%; image-rendering: pixelated; }
+  .islot .durbar {
+    position: absolute; left: 10%; bottom: 4px; height: 3px; border-radius: 2px;
+    pointer-events: none;
+  }
+  .invsep { color: #889; font-size: 12px; margin: 12px 0 6px; }
+  #invcursor {
+    position: fixed; z-index: 30; width: 44px; height: 44px; pointer-events: none;
+    display: none;
+  }
+  #invcursor canvas { width: 100%; height: 100%; image-rendering: pixelated;
+    filter: drop-shadow(2px 2px 2px rgba(0,0,0,.7)); }
+  #invcursor .count {
+    position: absolute; right: 0; bottom: 0; color: #fff; font-size: 13px;
+    font-weight: 700; text-shadow: 1px 1px 0 #000;
+  }
+
+  .bench { color: #e8a; font-size: 13px; margin-bottom: 10px; }
+  .bench.ok { color: #8e8; }
+  .recipe {
+    display: flex; align-items: center; gap: 12px; padding: 7px 4px;
+    border-bottom: 1px solid rgba(255,255,255,.08);
+  }
+  .recipe.locked { opacity: .45; }
+  .recipe .rout { display: flex; align-items: center; gap: 8px; width: 180px; }
+  .recipe .rout canvas { width: 32px; height: 32px; image-rendering: pixelated; }
+  .recipe .ring { flex: 1; color: #aac; font-size: 12.5px; }
+  .recipe button {
+    padding: 6px 16px; border: none; border-radius: 5px; cursor: pointer;
+    background: #3fa34d; color: #fff;
+  }
+  .recipe button:disabled { background: rgba(255,255,255,.12); color: #777; cursor: default; }
+
+  #chat {
+    position: fixed; left: 12px; bottom: 80px; width: 420px; max-height: 40vh;
+    overflow: hidden; z-index: 6; pointer-events: none; display: flex;
+    flex-direction: column; justify-content: flex-end;
+  }
+  #chatlog { display: flex; flex-direction: column; gap: 2px; }
+  #chatlog .msg {
+    color: #fff; font-size: 14px; padding: 3px 8px; border-radius: 3px;
+    background: rgba(0,0,0,.45); text-shadow: 1px 1px 0 rgba(0,0,0,.8);
+    transition: opacity 1s; word-wrap: break-word;
+  }
+  #chatlog .msg.sys { color: #ffd75e; }
+  #chatlog .msg.faded { opacity: 0; }
+  #chatinput {
+    display: none; margin-top: 6px; width: 100%; padding: 6px 8px;
+    background: rgba(0,0,0,.6); border: 1px solid rgba(255,255,255,.3);
+    color: #fff; font-size: 14px; border-radius: 3px; outline: none;
+    pointer-events: auto;
+  }
+
+  #debug {
+    position: fixed; left: 8px; top: 8px; z-index: 6; color: #fff;
+    font: 12px/1.5 monospace; text-shadow: 1px 1px 0 #000; display: none;
+    background: rgba(0,0,0,.35); padding: 6px 8px; border-radius: 4px;
+    white-space: pre;
+  }
+
+  #status {
+    position: fixed; right: 12px; top: 10px; z-index: 6; color: #9f9;
+    font: 13px monospace; text-shadow: 1px 1px 0 #000;
+  }
+  #status.bad { color: #f88; }
+
+  #overlay {
+    position: fixed; inset: 0; z-index: 20; display: flex; align-items: center;
+    justify-content: center; background: radial-gradient(ellipse at center, #2b4a6b 0%, #101d2c 100%);
+  }
+  #overlay .panel {
+    background: rgba(10, 16, 26, .88); border: 1px solid rgba(255,255,255,.15);
+    border-radius: 10px; padding: 36px 44px; text-align: center; color: #eee;
+    box-shadow: 0 10px 50px rgba(0,0,0,.6);
+  }
+  #overlay h1 { font-size: 34px; letter-spacing: 2px; margin-bottom: 6px; color: #fff; }
+  #overlay p.tag { color: #9ab; margin-bottom: 22px; font-size: 14px; }
+  #overlay input {
+    padding: 10px 14px; font-size: 16px; border-radius: 6px; width: 240px;
+    border: 1px solid rgba(255,255,255,.25); background: rgba(255,255,255,.08);
+    color: #fff; outline: none; text-align: center;
+  }
+  #overlay button {
+    display: block; margin: 18px auto 0; padding: 12px 42px; font-size: 17px;
+    border: none; border-radius: 6px; background: #3fa34d; color: #fff;
+    cursor: pointer; font-weight: 600; letter-spacing: 1px;
+  }
+  #overlay button:hover { background: #4cbf5d; }
+  #overlay .help {
+    margin-top: 24px; color: #8899aa; font-size: 12px; line-height: 1.9;
+  }
+  #overlay .help b { color: #cdd; }
+  #overlay.hidden { display: none; }
+
+  #paused {
+    position: fixed; inset: 0; z-index: 15; display: none; align-items: center;
+    justify-content: center; background: rgba(0,0,0,.45); color: #fff;
+    font-size: 22px; text-shadow: 2px 2px 0 #000; flex-direction: column; gap: 10px;
+    cursor: pointer;
+  }
+  #paused small { font-size: 14px; color: #ccc; }
+
+  #hearts {
+    position: fixed; left: 50%; bottom: 70px; transform: translateX(-50%);
+    display: flex; gap: 2px; z-index: 5; pointer-events: none;
+    font-size: 18px; text-shadow: 1px 1px 0 #000;
+  }
+  #hearts .h { color: #e3342f; }
+  #hearts .h.empty { color: rgba(40,40,40,.75); }
+
+  #hurtflash {
+    position: fixed; inset: 0; z-index: 4; pointer-events: none;
+    background: rgba(200, 0, 0, .35); opacity: 0; transition: opacity .4s;
+  }
+
+  #keymenu {
+    position: fixed; inset: 0; z-index: 25; display: none; align-items: center;
+    justify-content: center; background: rgba(0,0,0,.55);
+  }
+  #keymenu .panel {
+    background: rgba(12, 18, 28, .95); border: 1px solid rgba(255,255,255,.18);
+    border-radius: 10px; padding: 24px 30px; color: #eee; min-width: 380px;
+    max-height: 80vh; overflow-y: auto;
+  }
+  #keymenu h2 { margin-bottom: 4px; }
+  #keymenu p.hint { color: #9ab; font-size: 12px; margin-bottom: 14px; }
+  #keymenu .row {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 5px 0; border-bottom: 1px solid rgba(255,255,255,.07);
+  }
+  #keymenu .row button {
+    min-width: 130px; padding: 5px 10px; background: rgba(255,255,255,.1);
+    border: 1px solid rgba(255,255,255,.25); color: #fff; border-radius: 4px;
+    cursor: pointer; font-family: monospace;
+  }
+  #keymenu .row button.listening { background: #3fa34d; border-color: #5c5; }
+  #keymenu .actions { margin-top: 16px; display: flex; gap: 10px; justify-content: flex-end; }
+  #keymenu .actions button {
+    padding: 8px 18px; border: none; border-radius: 5px; cursor: pointer;
+    background: #3fa34d; color: #fff;
+  }
+  #keymenu .actions button.secondary { background: rgba(255,255,255,.15); }
+
+  #console {
+    position: fixed; left: 50%; top: 10%; transform: translateX(-50%);
+    width: min(640px, 92vw); z-index: 25; display: none;
+    background: rgba(8, 10, 14, .92); border: 1px solid rgba(255,255,255,.2);
+    border-radius: 8px; padding: 12px; font-family: monospace;
+  }
+  #console .title { color: #8fd; font-size: 12px; margin-bottom: 8px; }
+  #consolelog {
+    color: #cde; font-size: 13px; line-height: 1.5; max-height: 40vh;
+    overflow-y: auto; white-space: pre-wrap; margin-bottom: 8px;
+  }
+  #consolelog .cmd { color: #8c8; }
+  #consoleinput {
+    width: 100%; padding: 7px 9px; background: rgba(255,255,255,.07);
+    border: 1px solid rgba(255,255,255,.25); color: #fff; border-radius: 4px;
+    font-family: monospace; font-size: 14px; outline: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<div id="crosshair"></div>
+<div id="mineprog"><div></div></div>
+<div id="hurtflash"></div>
+<div id="hearts"></div>
+<div id="hotbar"></div>
+<div id="chat">
+  <div id="chatlog"></div>
+  <input id="chatinput" maxlength="200" placeholder="Press Enter to send, Esc to cancel">
+</div>
+<div id="debug"></div>
+<div id="status">connecting…</div>
+
+<div id="invmenu">
+  <div class="panel">
+    <div id="invtabs">
+      <button id="tab-inv">Inventory</button>
+      <button id="tab-craft">Crafting</button>
+      <button id="tab-blocks">Blocks</button>
+      <button id="tab-items" style="display:none">Items</button>
+    </div>
+    <div id="pane-inv">
+      <div id="chestwrap" style="display:none">
+        <div class="invsep">Chest (shift-click to transfer)</div>
+        <div id="chestgrid" class="invgrid"></div>
+      </div>
+      <div class="invsep">Storage</div>
+      <div id="invstorage" class="invgrid"></div>
+      <div class="invsep">Hotbar</div>
+      <div id="invhotbar" class="invgrid"></div>
+    </div>
+    <div id="pane-craft" style="display:none">
+      <div id="benchstate" class="bench"></div>
+      <div id="craftlist"></div>
+    </div>
+    <div id="pane-blocks" style="display:none">
+      <div class="invsep">Click a block to grab a stack of 64 (right-click: single). Tools must be crafted.</div>
+      <div id="palettegrid" class="invgrid"></div>
+    </div>
+    <div id="pane-items" style="display:none">
+      <div class="invsep">Creative: click an item to add one stack to your inventory.</div>
+      <div id="itemsgrid" class="invgrid"></div>
+    </div>
+  </div>
+</div>
+<div id="invcursor"></div>
+
+<div id="keymenu">
+  <div class="panel">
+    <h2>Key Bindings</h2>
+    <p class="hint">Click a key, then press the new binding. Esc or F5 closes this menu.</p>
+    <div id="keyrows"></div>
+    <div class="actions">
+      <button class="secondary" id="keyreset">Reset defaults</button>
+      <button id="keyclose">Done</button>
+    </div>
+  </div>
+</div>
+
+<div id="console">
+  <div class="title">ADMIN CONSOLE — type /help for commands, Esc or F6 to close</div>
+  <div id="consolelog"></div>
+  <input id="consoleinput" maxlength="200" placeholder="/command" autocomplete="off">
+</div>
+
+<div id="paused">
+  <div>Click or press Esc to resume</div>
+  <small>Cursor released</small>
+</div>
+
+<div id="overlay">
+  <div class="panel">
+    <h1>MC2</h1>
+    <p class="tag">multiplayer voxel world in your browser</p>
+    <input id="playername" maxlength="16" placeholder="Your name" autocomplete="off">
+    <button id="playbtn">Play</button>
+    <div class="help">
+      <b>WASD</b> move &nbsp; <b>Space</b> jump &nbsp; <b>Shift</b> sprint &nbsp; <b>Ctrl</b> sneak &nbsp; <b>F</b> fly<br>
+      <b>Left click</b> mine/attack &nbsp; <b>Right click</b> place &nbsp; <b>1–9 / wheel</b> select slot<br>
+      <b>E</b> inventory · crafting · blocks &nbsp; <b>T / Enter</b> chat &nbsp; <b>F3</b> debug &nbsp; <b>F5</b> keys &nbsp; <b>F6</b> console
+    </div>
+  </div>
+</div>
+
+<script src="vendor/three.min.js"></script>
+<script src="js/config.js"></script>
+<script src="js/binds.js"></script>
+<script src="js/noise.js"></script>
+<script src="js/blocks.js"></script>
+<script src="js/items.js"></script>
+<script src="js/inventory.js"></script>
+<script src="js/world.js"></script>
+<script src="js/mesher.js"></script>
+<script src="js/sfx.js"></script>
+<script src="js/player.js"></script>
+<script src="js/players.js"></script>
+<script src="js/mobs.js"></script>
+<script src="js/crafting.js"></script>
+<script src="js/fire.js"></script>
+<script src="js/birds.js"></script>
+<script src="js/fish.js"></script>
+<script src="js/network.js"></script>
+<script src="js/ui.js"></script>
+<script src="js/invui.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>
