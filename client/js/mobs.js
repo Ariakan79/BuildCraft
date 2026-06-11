@@ -273,7 +273,7 @@
       g.add(box(0.08, 0.1, 0.04, skin, -0.18, 1.05, -0.05));       // ears
       g.add(box(0.08, 0.1, 0.04, skin, 0.18, 1.05, -0.05));
       const tail = new THREE.Group();                              // long curling tail
-      tail.position.set(0, 0.7, 0.18);
+      tail.position.set(0, 0.48, 0.14);                            // low at the rump
       tail.add(box(0.06, 0.06, 0.5, fur, 0, 0.08, 0.22));
       tail.add(box(0.06, 0.2, 0.06, fur, 0, 0.2, 0.45));
       g.add(tail);
