@@ -587,6 +587,13 @@
     MC.net = new MC.Network();
     MC.net.onInit = (msg) => {
       // real-world heightmap mode: fetch the raster before the world starts
+      // the map raster changed under us (server got a new/extended map while
+      // we were connected) — cached chunks and MC.mapData are stale: reload
+      if (msg.map && MC.mapData &&
+          (msg.map.w !== MC.mapData.w || msg.map.h !== MC.mapData.h)) {
+        location.reload();
+        return;
+      }
       if (msg.map && !MC.mapData) {
         const parts = [fetch("/map.bin").then((r) => r.arrayBuffer())];
         if (msg.map.overlay)
