@@ -110,6 +110,11 @@
           if (MC.inv.add(m.id, m.n) === 0)
             MC.ui.addChat(null, `+${m.n} ${MC.items.name(m.id)}`, true);
           break;
+        case "throw":   // a monkey tossed something at us
+          MC.throwFx && MC.throwFx(m.p);
+          if (MC.inv.add(m.id, m.n) === 0)
+            MC.ui.addChat(null, `A monkey threw you a ${MC.items.name(m.id)}!`, true);
+          break;
         case "time":
           MC.setWorldTime(m.time);
           break;

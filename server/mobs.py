@@ -21,6 +21,7 @@ KINDS = {
     "skeleton": (16, 2.3,  8),
     "spider":   (16, 2.6,  6),
     "snake":    (6,  1.8,  5),
+    "monkey":   (8,  2.6,  6),
     # biome animals (deer/elephant/giraffe/lion spawn in matching biomes);
     # the dragon only ever spawns via /spawn
     "deer":     (10, 2.4,  6),
@@ -39,8 +40,9 @@ BIOME_DAY_SPAWNS = {
     "taiga":   ["deer", "deer", "dog", "dog", "chicken"],
     "savanna": ["lion", "elephant", "giraffe", "giraffe", "cow"],
     "desert":  ["snake", "snake", "spider"],
-    "jungle":  ["chicken", "snake", "spider", "deer"],
+    "jungle":  ["monkey", "monkey", "chicken", "snake", "deer"],
 }
+MONKEY_THROW_RANGE = 12   # monkeys toss bananas at players this close
 NIGHT_SPAWNS = ["zombie", "zombie", "skeleton", "spider", "snake"]
 
 # kind -> (damage, attack cooldown s, attack range)
@@ -69,6 +71,9 @@ class Mob:
         self.attack_cooldown = 0.0
         self.rest_timer = 0.0      # penned-in mobs rest instead of twitching
         self.blocked_strikes = 0.0
+        self.state = "ground"      # monkeys: ground/to_tree/climbing/sitting/descending
+        self.state_timer = random.uniform(4.0, 10.0)
+        self.tree = None
         self.burning = False
 
     def snapshot(self) -> dict:
@@ -203,12 +208,13 @@ class MobManager:
         return ("hit", mob.kind)
 
     def tick(self, dt: float, players: list, is_night: bool, is_day: bool):
-        """Advance the simulation. Returns (attacks, deaths, fires):
+        """Advance the simulation. Returns (attacks, deaths, fires, throws):
         attacks = [(player_id, dmg, (x, z))], deaths = [mob_id],
-        fires = [(x, y, z)] cells set ablaze by dragons."""
-        attacks, deaths, fires = [], [], []
+        fires = [(x, y, z)] cells set ablaze by dragons,
+        throws = [(player_id, [x, y, z])] bananas tossed by monkeys."""
+        attacks, deaths, fires, throws = [], [], [], []
         if not players:
-            return attacks, deaths, fires
+            return attacks, deaths, fires, throws
 
         # natural spawning roughly every 2 s
         self.spawn_timer += dt
@@ -229,6 +235,66 @@ class MobManager:
             if nd > DESPAWN_DIST:
                 del self.mobs[mob.id]
                 continue
+
+            # monkeys roam the jungle floor, climb trees, and toss bananas
+            if mob.kind == "monkey":
+                mob.attack_cooldown -= dt
+                if nd < MONKEY_THROW_RANGE and mob.attack_cooldown <= 0:
+                    mob.attack_cooldown = 10 + random.uniform(0, 12)
+                    throws.append((nearest["id"], [mob.x, mob.y + 1.0, mob.z]))
+                if mob.state == "to_tree" and mob.tree is not None:
+                    tx, tz, th = mob.tree
+                    dxt, dzt = tx + 0.5 - mob.x, tz + 0.5 - mob.z
+                    if math.hypot(dxt, dzt) < 0.9:
+                        mob.state = "climbing"
+                    else:
+                        mob.heading = math.atan2(dzt, dxt)
+                        nx = mob.x + math.cos(mob.heading) * 2.2 * dt
+                        nz = mob.z + math.sin(mob.heading) * 2.2 * dt
+                        ground = self.terrain.ground_at(self.world.edits, nx, nz, mob.y)
+                        if ground - mob.y > 1.05:
+                            mob.state = "ground"   # path blocked, give up
+                            mob.tree = None
+                        else:
+                            mob.x, mob.z, mob.y = nx, nz, ground
+                            mob.yaw = -mob.heading - math.pi / 2
+                    continue
+                if mob.state == "climbing":
+                    tx, tz, th = mob.tree
+                    top = self.terrain.height_at(tx, tz) + th + 1
+                    mob.y = min(top, mob.y + 2.5 * dt)
+                    if mob.y >= top:
+                        mob.state = "sitting"
+                        mob.state_timer = 6 + random.uniform(0, 12)
+                    continue
+                if mob.state == "sitting":
+                    mob.state_timer -= dt
+                    if mob.state_timer <= 0:
+                        mob.state = "descending"
+                    continue
+                if mob.state == "descending":
+                    ground = self.terrain.ground_at(self.world.edits, mob.x, mob.z, 0)
+                    mob.y = max(ground, mob.y - 2.5 * dt)
+                    if mob.y <= ground:
+                        mob.state = "ground"
+                        mob.state_timer = 6 + random.uniform(0, 10)
+                        mob.tree = None
+                    continue
+                # state "ground": look for a tree to climb every few seconds,
+                # otherwise fall through to the regular wander/move logic
+                mob.state_timer -= dt
+                if mob.state_timer <= 0:
+                    mob.state_timer = 6 + random.uniform(0, 10)
+                    for dx in range(-8, 9, 2):
+                        for dz in range(-8, 9, 2):
+                            tx, tz = int(mob.x) + dx, int(mob.z) + dz
+                            th = self.terrain.tree_at(tx, tz)
+                            if th:
+                                mob.tree = (tx, tz, th)
+                                mob.state = "to_tree"
+                                break
+                        if mob.tree:
+                            break
 
             # dragons fly: hunt sheep/cows from the air, breathe fire to eat them
             if mob.kind == "dragon":
@@ -362,7 +428,7 @@ class MobManager:
                     # face the way we walk (zombies face their victim)
                     mob.yaw = -mob.heading - math.pi / 2
 
-        return attacks, deaths, fires
+        return attacks, deaths, fires, throws
 
     def snapshot(self) -> list:
         return [m.snapshot() for m in self.mobs.values()]

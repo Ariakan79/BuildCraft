@@ -259,6 +259,34 @@
       }
       g.userData.snake = segs;
     },
+    monkey(g) {
+      const fur = speckleMat("#7a5a38", ["#6d4f30", "#876440", "#5f4429"], 0.5);
+      const skin = plainMat(0xd8b896);
+      g.add(box(0.34, 0.4, 0.3, fur, 0, 0.62, 0));                 // body
+      g.add(head(0.3, 0.3, 0.28, fur,
+        faceMat("monkey", "#d8b896", (px) => {
+          eyes(px, 5, "#241a10");
+          px(7, 9, "#9c7a55"); px(8, 9, "#9c7a55");                // muzzle
+          for (let x = 6; x <= 9; x++) px(x, 11, "#7a5a38");
+        }),
+        0, 1.0, -0.05));
+      g.add(box(0.08, 0.1, 0.04, skin, -0.18, 1.05, -0.05));       // ears
+      g.add(box(0.08, 0.1, 0.04, skin, 0.18, 1.05, -0.05));
+      const tail = new THREE.Group();                              // long curling tail
+      tail.position.set(0, 0.7, 0.18);
+      tail.add(box(0.06, 0.06, 0.5, fur, 0, 0.08, 0.22));
+      tail.add(box(0.06, 0.2, 0.06, fur, 0, 0.2, 0.45));
+      g.add(tail);
+      g.userData.tail = tail;
+      const arms = [limb(0.09, 0.42, 0.09, fur, -0.22, 0.78, 0),
+                    limb(0.09, 0.42, 0.09, fur, 0.22, 0.78, 0)];
+      arms.forEach((a) => { a.userData.base = 0; g.add(a); });
+      const legs = [leg(0.1, 0.42, 0.1, fur, -0.1, 0.42, 0.05),
+                    leg(0.1, 0.42, 0.1, fur, 0.1, 0.42, 0.05)];
+      legs.forEach((l) => g.add(l));
+      g.userData.legs = legs;
+      g.userData.arms = arms;
+    },
     deer(g) {
       const fur = speckleMat("#8a5f3c", ["#7d5535", "#976a44", "#704c2d"], 0.45);
       g.add(box(0.42, 0.5, 0.95, fur, 0, 0.95, 0));
@@ -404,6 +432,7 @@
     sheep: [0.42, 1.3], cow: [0.45, 1.4], skeleton: [0.4, 2.0], spider: [0.6, 1.0],
     deer: [0.4, 1.8], elephant: [1.0, 2.8], giraffe: [0.6, 4.2],
     lion: [0.45, 1.3], dragon: [1.1, 2.6], snake: [0.45, 0.6],
+    monkey: [0.3, 1.2],
   };
 
   class Mobs {

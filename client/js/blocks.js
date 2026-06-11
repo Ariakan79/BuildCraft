@@ -64,6 +64,10 @@
     41: { name: "spruce leaves", solid: true, opaque: false, cutout: true, tex: [38, 38, 38, 38, 38, 38] },
     42: { name: "cactus",        solid: true, opaque: true,  tex: [39, 39, 39, 39, 39, 39] },
     43: { name: "dry grass",     solid: true, opaque: true,  tex: [41, 41, 40, 2, 41, 41] },
+    // decorative grass tufts (walk-through cross sprites, biome-specific)
+    44: { name: "grass tuft", solid: false, opaque: false, cutout: true, cross: true, targetable: true, tex: [42, 42, 42, 42, 42, 42] },
+    45: { name: "dry tuft",   solid: false, opaque: false, cutout: true, cross: true, targetable: true, tex: [43, 43, 43, 43, 43, 43] },
+    46: { name: "fern",       solid: false, opaque: false, cutout: true, cross: true, targetable: true, tex: [44, 44, 44, 44, 44, 44] },
   };
 
   const HOTBAR = [1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -384,6 +388,27 @@
       const depth = 2 + ((t.rng() * 3) | 0);
       for (let y = 0; y < depth; y++)
         t.px(x, y, ["#b3a04a", "#a89343", "#c2af54"][(t.rng() * 3) | 0]);
+    }
+
+    // 42 green grass tuft / 43 dry tuft / 44 jungle fern: sparse blades
+    for (const [tile, colors] of [
+      [42, ["#4c8c33", "#5d9c3f", "#3e7a28", "#6cab4c"]],
+      [43, ["#b3a04a", "#c2af54", "#9c8a3e", "#8a7a36"]],
+      [44, ["#2f6b22", "#3e7a28", "#27581c", "#4c8c33"]],
+    ]) {
+      t = tilePainter(tile);
+      t.clear();
+      const blades = tile === 44 ? 9 : 7;
+      for (let b = 0; b < blades; b++) {
+        const bx = 1 + ((t.rng() * 14) | 0);
+        const hgt = (tile === 44 ? 7 : 5) + ((t.rng() * 6) | 0);
+        const lean = t.rng() < 0.5 ? -1 : 1;
+        for (let i = 0; i < hgt; i++) {
+          const x = bx + (i > hgt / 2 ? lean : 0);
+          if (x >= 0 && x < TILE)
+            t.px(x, 15 - i, colors[(t.rng() * colors.length) | 0]);
+        }
+      }
     }
 
     // 24 poppy / 25 dandelion: stem + blossom on transparent ground

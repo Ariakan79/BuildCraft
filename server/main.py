@@ -44,15 +44,15 @@ DAY_LENGTH = 600            # must match client config.js
 # no sea water/bedrock/derived flow water; 19 = fire (lighter), 20 = water source,
 # 24/25 = flowers, 26-29 door parts, 30/31 trapdoor, 32 window, 33 chest,
 # 34-37 roof slopes, 38/40 bed foot/head, 39 torch, 41 spruce leaves,
-# 42 cactus, 43 dry grass
-PLACEABLE = set(range(0, 10)) | set(range(12, 18)) | {19, 20} | set(range(24, 44))
+# 42 cactus, 43 dry grass, 44-46 grass tufts/fern
+PLACEABLE = set(range(0, 10)) | set(range(12, 18)) | {19, 20} | set(range(24, 47))
 FIRE_ID = 19
 FIRE_MAX_AGE = 12           # seconds before the server extinguishes a fire edit
 MAX_PLAYERS = 32
 TICK_RATE = 10              # position broadcasts per second
 
 # item ids the client may claim to hold (client items.js) + melee damage
-VALID_ITEMS = PLACEABLE | set(range(100, 117))   # 116 = wool
+VALID_ITEMS = PLACEABLE | set(range(100, 118))   # 116 = wool, 117 = banana
 ITEM_DAMAGE = {101: 2, 102: 3, 103: 3, 104: 4, 105: 2, 106: 2, 107: 5, 108: 8,
                111: 4, 112: 5, 113: 3, 114: 10}
 HAND_DAMAGE = 2
@@ -514,10 +514,17 @@ async def game_ticker():
 
         # simulate mobs
         elev = sun_elevation()
-        attacks, deaths, fires = mobman.tick(
+        attacks, deaths, fires, throws = mobman.tick(
             interval, list(players.values()),
             is_night=elev < -0.05, is_day=elev > 0.05,
         )
+        for player_id, pos in throws:   # monkey banana: heals as food
+            target_ws = next((w for w, p in players.items() if p["id"] == player_id), None)
+            if target_ws:
+                try:
+                    await target_ws.send(json.dumps({"t": "throw", "id": 117, "n": 1, "p": pos}))
+                except Exception:
+                    pass
         for mob_id in deaths:
             await broadcast({"t": "mob_die", "id": mob_id})
         for (fx, fy, fz) in fires:   # dragon fire breath (ages out like any fire)

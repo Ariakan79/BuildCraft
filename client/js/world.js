@@ -349,22 +349,36 @@
           }
         }
 
-      // Flowers: dense fields on meadows, sparse strays in forest/jungle.
+      // Flowers + decorative grass tufts, both biome-specific.
       const POPPY = 24, DANDELION = 25;
+      const GRASS_TUFT = 44, DRY_TUFT = 45, FERN = 46;
+      // biome -> [tuft id, chance]
+      const TUFTS = { meadow: [GRASS_TUFT, 0.12], forest: [GRASS_TUFT, 0.1],
+                      taiga: [GRASS_TUFT, 0.04], jungle: [FERN, 0.25],
+                      savanna: [DRY_TUFT, 0.22], desert: [DRY_TUFT, 0.015] };
       for (let lz = 0; lz < CHUNK; lz++)
         for (let lx = 0; lx < CHUNK; lx++) {
           const wx = x0 + lx, wz = z0 + lz;
           const h = this.heightAt(wx, wz);
           if (h <= WATER_LEVEL + 2 || h >= SNOW_LINE - 4) continue;
-          const biome = this.biomeAt(wx, wz);
-          const chance = biome === "meadow" ? 0.1
-                       : (biome === "forest" || biome === "jungle") ? 0.012 : 0;
-          if (!chance) continue;
-          if (data[this.blockIndex(lx, h, lz)] !== GRASS) continue;
           if (data[this.blockIndex(lx, h + 1, lz)] !== AIR) continue;
-          const r = N.hash2(this.seed + 707, wx, wz);
-          if (r >= chance) continue;
-          data[this.blockIndex(lx, h + 1, lz)] = r < chance * 0.45 ? POPPY : DANDELION;
+          const surface = data[this.blockIndex(lx, h, lz)];
+          if (surface !== GRASS && surface !== DRY_GRASS && surface !== SAND && surface !== SNOWGRASS) continue;
+          const biome = this.biomeAt(wx, wz);
+          // flowers first (grass surfaces only)
+          const fchance = biome === "meadow" ? 0.1
+                        : (biome === "forest" || biome === "jungle") ? 0.012 : 0;
+          if (fchance && surface === GRASS) {
+            const r = N.hash2(this.seed + 707, wx, wz);
+            if (r < fchance) {
+              data[this.blockIndex(lx, h + 1, lz)] = r < fchance * 0.45 ? POPPY : DANDELION;
+              continue;
+            }
+          }
+          const tuft = TUFTS[biome];
+          if (!tuft) continue;
+          if (N.hash2(this.seed + 808, wx, wz) >= tuft[1]) continue;
+          data[this.blockIndex(lx, h + 1, lz)] = tuft[0];
         }
 
       // Apply server-side edits that fall into this chunk.

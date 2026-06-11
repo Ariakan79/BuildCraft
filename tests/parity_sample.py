@@ -7,4 +7,4 @@ for seed in [1, 12345, 987654321, 2147483647]:
     t = Terrain(seed)
     for x in range(-300, 301, 7):
         for z in range(-300, 301, 7):
-            print(f"{seed},{x},{z},{t.height_at(x, z)},{t.biome_at(x, z)}")
+            print(f"{seed},{x},{z},{t.height_at(x, z)},{t.biome_at(x, z)},{t.tree_at(x, z)}")

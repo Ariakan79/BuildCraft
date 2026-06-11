@@ -24,6 +24,7 @@
     114: { name: "Iron Sword",    kind: "tool", stack: 1, class: "sword",   tier: 3, speed: 1,   dur: 250, dmg: 10 },
     115: { name: "Lighter",       kind: "tool", stack: 1, class: "lighter", tier: 1, speed: 1,   dur: 64,  dmg: 1 },
     116: { name: "Wool",          kind: "material", stack: 64 },   // dropped by sheep
+    117: { name: "Banana",        kind: "food", stack: 16, heal: 4 },   // thrown by monkeys
   };
 
   const BLOCK_NAMES = {
@@ -37,10 +38,11 @@
     30: "Trapdoor", 31: "Trapdoor (open)", 32: "Window", 33: "Chest",
     34: "Roof", 35: "Roof", 36: "Roof", 37: "Roof", 38: "Bed", 39: "Torch", 40: "Bed",
     41: "Spruce Leaves", 42: "Cactus", 43: "Dry Grass",
+    44: "Grass Tuft", 45: "Dry Tuft", 46: "Fern",
   };
 
   // blocks offered in the creative "Blocks" tab (tools must be crafted)
-  const PALETTE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16, 17, 24, 25, 26, 30, 32, 33, 34, 38, 39, 41, 42, 43];
+  const PALETTE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16, 17, 24, 25, 26, 30, 32, 33, 34, 38, 39, 41, 42, 43, 44, 45, 46];
 
   // breaking rules: hard = seconds by hand, tool = preferred tool class,
   // needsTool = no drop without the right tool (of at least minTier),
@@ -82,6 +84,9 @@
     41: { hard: 0.35, drops: null },
     42: { hard: 0.6,  drops: 42 },
     43: { hard: 0.9,  tool: "shovel", drops: 2 },
+    44: { hard: 0.05, drops: 44 },     // grass tufts pick instantly
+    45: { hard: 0.05, drops: 45 },
+    46: { hard: 0.05, drops: 46 },
   };
 
   // --- pixel icons (8x8 art, scaled to 16) ---------------------------------
@@ -167,6 +172,16 @@
       ".SSSSS..",
       "..SSS...",
     ],
+    banana: [
+      "....S...",
+      "...HH...",
+      "..HHH...",
+      ".HHH....",
+      ".HHH....",
+      ".HHHH...",
+      "..HHHH..",
+      "...HHH..",
+    ],
   };
   const TIER_COLOR = { wood: "#a8824e", stone: "#9a9a9a", iron: "#dcdcdc" };
   const STICK_COLOR = "#6b4a2a";
@@ -209,6 +224,8 @@
       c = drawArt(ART.lighter, "#ffb02e");
     } else if (id === 116) {
       c = drawArt(ART.coal, "#f2f0e8");   // wool ball
+    } else if (id === 117) {
+      c = drawArt(ART.banana, "#f2d23c");
     } else {
       const def = ITEMS[id];
       const tier = def.name.startsWith("Stone") ? "stone"

@@ -8,5 +8,5 @@ for (const seed of [1, 12345, 987654321, 2147483647]) {
   const w = new MC.World(seed);
   for (let x = -300; x <= 300; x += 7)
     for (let z = -300; z <= 300; z += 7)
-      console.log(`${seed},${x},${z},${w.heightAt(x, z)},${w.biomeAt(x, z)}`);
+      console.log(`${seed},${x},${z},${w.heightAt(x, z)},${w.biomeAt(x, z)},${w.treeAt(x, z)}`);
 }

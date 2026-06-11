@@ -298,6 +298,40 @@
     arm.rotation.set(-0.3 - punch * 0.85, 0.14, 0);
   }
 
+  // --- thrown-item effect ----------------------------------------------------
+  // a small banana-colored cube arcs from the thrower to the player
+  const throwFxs = [];
+  MC.throwFx = (p) => {
+    const m = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.18, 0.18),
+      new THREE.MeshLambertMaterial({ color: 0xf2d23c }));
+    m.position.set(p[0], p[1], p[2]);
+    scene.add(m);
+    throwFxs.push({ m, from: [...p], t: 0 });
+  };
+  function updateThrowFx(dt) {
+    for (let i = throwFxs.length - 1; i >= 0; i--) {
+      const fx = throwFxs[i];
+      fx.t += dt / 0.7;
+      if (fx.t >= 1 || !MC.player) {
+        scene.remove(fx.m);
+        fx.m.geometry.dispose();
+        fx.m.material.dispose();
+        throwFxs.splice(i, 1);
+        continue;
+      }
+      const p = MC.player.pos;
+      const tx = p.x, ty = p.y + 1.2, tz = p.z;
+      const t = fx.t;
+      fx.m.position.set(
+        fx.from[0] + (tx - fx.from[0]) * t,
+        fx.from[1] + (ty - fx.from[1]) * t + Math.sin(t * Math.PI) * 2.2,  // arc
+        fx.from[2] + (tz - fx.from[2]) * t,
+      );
+      fx.m.rotation.x += dt * 9;
+      fx.m.rotation.z += dt * 7;
+    }
+  }
+
   // --- celestial bodies --------------------------------------------------
   function disk(r, color, opacity) {
     const m = new THREE.Mesh(new THREE.CircleGeometry(r, 24),
@@ -520,6 +554,7 @@
     MC.blocks.animate(now);
     updateFireLights(now);
     updateArm(dt, now);
+    updateThrowFx(dt);
 
     const pcx = Math.floor(MC.player.pos.x / C.CHUNK);
     const pcz = Math.floor(MC.player.pos.z / C.CHUNK);

@@ -492,6 +492,16 @@
       // interactive blocks: right click toggles doors/trapdoors, opens chests
       if (this.interact(t)) { MC.swingArm && MC.swingArm(); return; }
 
+      if (held && def && def.kind === "food") {   // eat to heal
+        if (this.hp >= 20) { MC.ui.addChat(null, "You are already full.", true); return; }
+        this.hp = Math.min(20, this.hp + (def.heal || 4));
+        MC.inv.consumeSlot(this.hotbarIndex, 1);
+        MC.ui.renderHearts();
+        MC.swingArm && MC.swingArm();
+        MC.sfx.place();
+        return;
+      }
+
       if (!held || !MC.items.isBlock(held.id)) return;
       const { px, py, pz } = t;
       if (MC.blocks.isSolid(this.world.getBlock(px, py, pz))) return;

@@ -98,6 +98,37 @@ class Terrain:
             return "jungle"
         return "meadow" if m < 0.51 else "forest"
 
+    _TREE_DENSITY = {"forest": 0.022, "jungle": 0.035, "taiga": 0.018,
+                     "meadow": 0.0015, "savanna": 0.003, "desert": 0.0}
+
+    def tree_at(self, x: int, z: int) -> int:
+        """Bit-exact mirror of client world.js treeAt: trunk height or 0.
+        Lets the server know where tree trunks stand (monkeys climb them)."""
+        h = self.height_at(x, z)
+        if h <= WATER_LEVEL + 1 or h >= HEIGHT - 14:
+            return 0
+        density = self._TREE_DENSITY[self.biome_at(x, z)]
+        if not density:
+            return 0
+        v = _hash2(self.seed + 999, x, z)
+        if v < 1 - density:
+            return 0
+        for dx in range(-2, 3):
+            for dz in range(-2, 3):
+                if dx == 0 and dz == 0:
+                    continue
+                if _hash2(self.seed + 999, x + dx, z + dz) >= v:
+                    return 0
+        r = _hash2(self.seed + 4242, x, z)
+        biome = self.biome_at(x, z)
+        if biome == "jungle":
+            return 8 + math.floor(r * 5)
+        if biome == "taiga":
+            return 6 + math.floor(r * 4)
+        if biome == "savanna":
+            return 4 + math.floor(r * 2)
+        return 5 + math.floor(r * 4)
+
     def is_solid(self, edits: dict, x: int, y: int, z: int) -> bool:
         """Terrain + player edits; trees are ignored (mobs may clip trunks)."""
         if y < 1:
