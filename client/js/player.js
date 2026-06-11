@@ -50,18 +50,25 @@
       canvas.addEventListener("click", () => {
         if (this.enabled && !this.locked) MC.lockPointer();
       });
+      // keyboard lock (Chrome): while playing, capture system-reserved
+      // shortcuts too (ctrl+W — only effective in element fullscreen).
+      // Released once the player is neither locked in nor fullscreen, so
+      // the browser behaves normally again after Esc.
+      const syncKeyboardLock = () => {
+        if (!navigator.keyboard || !navigator.keyboard.lock) return;
+        if (this.locked || (document.fullscreenElement && this.enabled))
+          navigator.keyboard.lock().catch(() => {});
+        else
+          navigator.keyboard.unlock();
+      };
       document.addEventListener("pointerlockchange", () => {
         this.locked = document.pointerLockElement === canvas;
         MC.ui && MC.ui.setPaused(this.enabled && !this.locked);
         if (!this.locked) this.keys = {};
-        // keyboard lock (Chrome): while playing, capture system-reserved
-        // shortcuts too (ctrl+W etc. — fully effective in fullscreen);
-        // released on Esc so the browser behaves normally again
-        if (navigator.keyboard && navigator.keyboard.lock) {
-          if (this.locked) navigator.keyboard.lock().catch(() => {});
-          else navigator.keyboard.unlock();
-        }
+        syncKeyboardLock();
       });
+      // fullscreen transitions can briefly drop the pointer lock — re-assert
+      document.addEventListener("fullscreenchange", syncKeyboardLock);
 
       document.addEventListener("mousemove", (e) => {
         if (!this.locked) return;
@@ -82,11 +89,18 @@
           document.exitPointerLock();
           return;
         }
-        // game-managed fullscreen (replaces browser F11 so keyboard.lock
-        // can capture even ctrl+W while playing fullscreen)
-        if (e.code === "F11" && this.enabled) {
-          if (document.fullscreenElement) document.exitFullscreen();
-          else document.documentElement.requestFullscreen().catch(() => {});
+        // game-managed fullscreen — ALWAYS intercept F11: keyboard.lock can
+        // only capture ctrl+W inside element fullscreen, never in the
+        // browser's own F11 fullscreen
+        if (e.code === "F11") {
+          e.preventDefault();
+          if (document.fullscreenElement) {
+            document.exitFullscreen();
+          } else {
+            document.documentElement.requestFullscreen()
+              .then(() => { if (this.enabled) MC.lockPointer(); })  // stay in game
+              .catch(() => {});
+          }
           return;
         }
         if (uiOpen) return;
