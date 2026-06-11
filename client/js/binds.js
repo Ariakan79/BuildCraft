@@ -22,13 +22,13 @@
     codes = {};
     for (const [a, d] of Object.entries(DEFAULTS)) codes[a] = d.code;
     try {
-      const saved = JSON.parse(localStorage.getItem("mc2binds") || "{}");
+      const saved = JSON.parse((localStorage.getItem("buildcraftbinds") || localStorage.getItem("mc2binds")) || "{}");
       for (const a of Object.keys(DEFAULTS))
         if (typeof saved[a] === "string") codes[a] = saved[a];
     } catch {}
   }
 
-  function save() { localStorage.setItem("mc2binds", JSON.stringify(codes)); }
+  function save() { localStorage.setItem("buildcraftbinds", JSON.stringify(codes)); }
 
   load();
 

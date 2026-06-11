@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Start the MC2 game server (serves the client too — open http://localhost:8080).
+# Start the BuildCraft game server (serves the client too — open http://localhost:8080).
 set -euo pipefail
 cd "$(dirname "$0")"
 

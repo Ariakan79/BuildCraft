@@ -1,4 +1,4 @@
-# MC2 — Multiplayer Voxel World in the Browser
+# BuildCraft — Multiplayer Voxel World in the Browser
 
 A Minecraft-style multiplayer building game. Three.js voxel client, Python
 WebSocket game server, nginx in front for production. No build step, no asset
@@ -105,23 +105,23 @@ browser ── static files ── nginx (prod) or python (dev)
 1. Run the game server as a service, e.g. with systemd:
 
    ```ini
-   # /etc/systemd/system/mc2.service
+   # /etc/systemd/system/buildcraft.service
    [Unit]
-   Description=MC2 game server
+   Description=BuildCraft game server
    After=network.target
 
    [Service]
    User=www-data
-   WorkingDirectory=/opt/mc2
-   ExecStart=/opt/mc2/server/.venv/bin/python /opt/mc2/server/main.py
-   Environment=MC2_HOST=127.0.0.1 MC2_PORT=8080
+   WorkingDirectory=/opt/buildcraft
+   ExecStart=/opt/buildcraft/server/.venv/bin/python /opt/buildcraft/server/main.py
+   Environment=BUILDCRAFT_HOST=127.0.0.1 BUILDCRAFT_PORT=8080
    Restart=on-failure
 
    [Install]
    WantedBy=multi-user.target
    ```
 
-2. Install the nginx site from `nginx/mc2.conf` (adjust the `root` path),
+2. Install the nginx site from `nginx/buildcraft.conf` (adjust the `root` path),
    then `nginx -t && systemctl reload nginx`.
 
 nginx serves the static client and proxies only `/ws` to Python. For TLS,
@@ -132,8 +132,8 @@ put certbot/LE on the server block as usual — the client automatically uses
 
 | Env var | Default | Meaning |
 |---|---|---|
-| `MC2_HOST` | `0.0.0.0` | bind address |
-| `MC2_PORT` | `8080` | HTTP + WebSocket port |
+| `BUILDCRAFT_HOST` | `0.0.0.0` | bind address |
+| `BUILDCRAFT_PORT` | `8080` | HTTP + WebSocket port |
 
 World data lives in `server/data/world.json` (saved every 30 s when dirty and
 on shutdown). Delete it to regenerate a fresh world with a new seed.

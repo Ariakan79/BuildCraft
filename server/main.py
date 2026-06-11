@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-MC2 game server.
+BuildCraft game server.
 
 A single asyncio process that:
   * speaks the game protocol over WebSocket on /ws
@@ -36,8 +36,8 @@ CLIENT_DIR = (ROOT.parent / "client").resolve()
 DATA_DIR = ROOT / "data"
 WORLD_FILE = DATA_DIR / "world.json"
 
-HOST = os.environ.get("MC2_HOST", "0.0.0.0")
-PORT = int(os.environ.get("MC2_PORT", "8080"))
+HOST = os.environ.get("BUILDCRAFT_HOST", os.environ.get("MC2_HOST", "0.0.0.0"))
+PORT = int(os.environ.get("BUILDCRAFT_PORT", os.environ.get("MC2_PORT", "8080")))
 
 WORLD_HEIGHT = 96
 DAY_LENGTH = 600            # must match client config.js
@@ -56,7 +56,7 @@ ITEM_DAMAGE = {101: 2, 102: 3, 103: 3, 104: 4, 105: 2, 106: 2, 107: 5, 108: 8,
                111: 4, 112: 5, 113: 3, 114: 10}
 HAND_DAMAGE = 2
 
-log = logging.getLogger("mc2")
+log = logging.getLogger("buildcraft")
 
 
 class World:
@@ -571,7 +571,7 @@ async def main():
     asyncio.create_task(fire_ticker())
 
     async with serve(handle_player, HOST, PORT, process_request=serve_static, max_size=64 * 1024):
-        log.info("MC2 server on http://%s:%d (client + /ws)", HOST, PORT)
+        log.info("BuildCraft server on http://%s:%d (client + /ws)", HOST, PORT)
         await stop
 
     world.save()

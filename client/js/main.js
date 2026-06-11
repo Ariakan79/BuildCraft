@@ -485,7 +485,7 @@
     MC.invui.bind();
     MC.ui.renderHotbar();
     MC.ui.renderHearts();
-    MC.ui.addChat(null, "Welcome to MC2! Punch a tree for wood, press E for inventory & crafting.", true);
+    MC.ui.addChat(null, "Welcome to BuildCraft! Punch a tree for wood, press E for inventory & crafting.", true);
 
     document.getElementById("overlay").classList.add("hidden");
     MC.lockPointer();
@@ -535,12 +535,12 @@
 
   // --- entry -----------------------------------------------------------------
   const nameInput = document.getElementById("playername");
-  nameInput.value = localStorage.getItem("mc2name") || "";
+  nameInput.value = (localStorage.getItem("buildcraftname") || localStorage.getItem("mc2name")) || "";
   nameInput.focus();
 
   function play() {
     const name = (nameInput.value.trim() || "Player" + ((Math.random() * 999) | 0)).slice(0, 16);
-    localStorage.setItem("mc2name", name);
+    localStorage.setItem("buildcraftname", name);
     document.getElementById("playbtn").disabled = true;
     MC.net = new MC.Network();
     MC.net.onInit = startGame;

@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-MC2 — a multiplayer Minecraft-style voxel game running in the browser. Three.js client, Python WebSocket server, nginx in front for production. No build step, no bundler, no asset files (textures and sounds are generated procedurally at runtime).
+BuildCraft (formerly MC2) — a multiplayer Minecraft-style voxel game running in the browser. Three.js client, Python WebSocket server, nginx in front for production. No build step, no bundler, no asset files (textures and sounds are generated procedurally at runtime).
 
 ## Commands
 
@@ -67,4 +67,4 @@ Admin commands live in `handle_command()` in `main.py`; `/help` must stay in syn
 
 ### Deployment
 
-Dev: the Python server serves the static client itself (via the `websockets` library's `process_request` hook). Prod: nginx serves `client/` directly and proxies only `/ws` (see `nginx/mc2.conf`, systemd unit in README). World persists to `server/data/world.json` (autosave every 30 s when dirty + on shutdown).
+Dev: the Python server serves the static client itself (via the `websockets` library's `process_request` hook). Prod: nginx serves `client/` directly and proxies only `/ws` (see `nginx/buildcraft.conf`, systemd unit in README). World persists to `server/data/world.json` (autosave every 30 s when dirty + on shutdown).
