@@ -20,6 +20,7 @@ KINDS = {
     "zombie":   (20, 2.0, 10),
     "skeleton": (16, 2.3,  8),
     "spider":   (16, 2.6,  6),
+    "snake":    (6,  1.8,  5),
     # special creatures: never spawn naturally, only via /spawn
     "deer":     (10, 2.4,  6),
     "elephant": (40, 1.0,  4),
@@ -28,14 +29,15 @@ KINDS = {
     "dragon":   (80, 5.0,  2),
 }
 
-HOSTILE = {"zombie", "skeleton", "spider", "lion"}
+HOSTILE = {"zombie", "skeleton", "spider", "lion", "snake"}
 BURNS_IN_SUN = {"zombie", "skeleton"}          # spiders survive the day
-DAY_SPAWNS = ["chicken", "chicken", "sheep", "sheep", "cow", "dog"]
-NIGHT_SPAWNS = ["zombie", "zombie", "skeleton", "spider"]
+DAY_SPAWNS = ["chicken", "chicken", "sheep", "sheep", "cow", "dog", "snake"]
+NIGHT_SPAWNS = ["zombie", "zombie", "skeleton", "spider", "snake"]
 
 # kind -> (damage, attack cooldown s, attack range)
 ATTACK = {"zombie": (3, 1.0, 1.4), "skeleton": (2, 0.7, 1.4), "spider": (2, 0.8, 1.6),
-          "lion": (4, 1.0, 1.7)}
+          "lion": (4, 1.0, 1.7), "snake": (2, 1.4, 1.2)}
+SNAKE_LURK_RANGE = 7    # snakes lie in wait and only strike up close
 DRAGON_PREY = ("sheep", "cow")
 DRAGON_FIRE_COOLDOWN = 5.0
 CHASE_RANGE = 32
@@ -262,8 +264,11 @@ class MobManager:
             speed = KINDS[mob.kind][1]
 
             # --- steering
-            # spiders are only aggressive in the dark (like Minecraft)
-            aggressive = mob.kind in HOSTILE and (mob.kind != "spider" or is_night)
+            # spiders are only aggressive in the dark (like Minecraft);
+            # snakes lurk and only chase once the player is close
+            aggressive = (mob.kind in HOSTILE
+                          and (mob.kind != "spider" or is_night)
+                          and (mob.kind != "snake" or nd < SNAKE_LURK_RANGE))
             if mob.flee_timer > 0:
                 mob.flee_timer -= dt
                 speed *= 1.8

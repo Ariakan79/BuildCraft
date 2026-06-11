@@ -82,6 +82,20 @@
     return g;
   }
 
+  // two-segment leg with a knee joint: the hip swings, the knee bends
+  function leg(w, h, d, mat, x, hipY, z) {
+    const hip = new THREE.Group();
+    hip.position.set(x, hipY, z);
+    const half = h / 2;
+    hip.add(box(w, half, d, mat, 0, -half / 2, 0));
+    const knee = new THREE.Group();
+    knee.position.set(0, -half, 0);
+    knee.add(box(w * 0.88, half, d * 0.88, mat, 0, -half / 2, 0));
+    hip.add(knee);
+    hip.userData.knee = knee;
+    return hip;
+  }
+
   const eyes = (px, y, c) => { px(4, y, c); px(5, y, c); px(10, y, c); px(11, y, c); };
 
   const MODELS = {
@@ -93,8 +107,8 @@
         0, 0.85, -0.3));
       g.add(box(0.1, 0.08, 0.18, 0xe8a32a, 0, 0.78, -0.48));     // beak
       g.add(box(0.08, 0.12, 0.08, 0xdd3333, 0, 0.66, -0.42));    // wattle
-      const legs = [limb(0.08, 0.3, 0.08, plainMat(0xe8a32a), -0.1, 0.3, 0),
-                    limb(0.08, 0.3, 0.08, plainMat(0xe8a32a), 0.1, 0.3, 0)];
+      const legs = [leg(0.08, 0.3, 0.08, plainMat(0xe8a32a), -0.1, 0.3, 0),
+                    leg(0.08, 0.3, 0.08, plainMat(0xe8a32a), 0.1, 0.3, 0)];
       legs.forEach((l) => g.add(l));
       const wings = [box(0.06, 0.22, 0.4, body, -0.24, 0.55, 0),
                      box(0.06, 0.22, 0.4, body, 0.24, 0.55, 0)];
@@ -120,7 +134,7 @@
       g.userData.tail = tail;
       const legs = [];
       for (const [lx, lz] of [[-0.14, -0.25], [0.14, -0.25], [-0.14, 0.3], [0.14, 0.3]])
-        legs.push(limb(0.12, 0.36, 0.12, dark, lx, 0.36, lz));
+        legs.push(leg(0.12, 0.36, 0.12, dark, lx, 0.36, lz));
       legs.forEach((l) => g.add(l));
       g.userData.legs = legs;
     },
@@ -134,8 +148,8 @@
         0, 1.55, 0));
       g.add(box(0.5, 0.75, 0.28, speckleMat("#2e6b8a", ["#28607c", "#357a9c"], 0.4), 0, 0.93, 0));
       const pants = speckleMat("#35455e", ["#2e3d54", "#3c4e6a"], 0.4);
-      const legs = [limb(0.2, 0.56, 0.24, pants, -0.13, 0.56, 0),
-                    limb(0.2, 0.56, 0.24, pants, 0.13, 0.56, 0)];
+      const legs = [leg(0.2, 0.56, 0.24, pants, -0.13, 0.56, 0),
+                    leg(0.2, 0.56, 0.24, pants, 0.13, 0.56, 0)];
       legs.forEach((l) => g.add(l));
       const arms = [];
       for (const sx of [-1, 1]) {
@@ -160,7 +174,7 @@
       g.add(box(0.08, 0.12, 0.1, skin, 0.2, 1.12, -0.58));
       const legs = [];
       for (const [lx, lz] of [[-0.2, -0.3], [0.2, -0.3], [-0.2, 0.3], [0.2, 0.3]])
-        legs.push(limb(0.14, 0.46, 0.14, plainMat(0xcfc4ab), lx, 0.46, lz));
+        legs.push(leg(0.14, 0.46, 0.14, plainMat(0xcfc4ab), lx, 0.46, lz));
       legs.forEach((l) => g.add(l));
       g.userData.legs = legs;
     },
@@ -177,7 +191,7 @@
       g.add(box(0.24, 0.14, 0.3, 0xe0b6c2, 0, 0.5, 0.32));        // udder
       const legs = [];
       for (const [lx, lz] of [[-0.22, -0.32], [0.22, -0.32], [-0.22, 0.34], [0.22, 0.34]])
-        legs.push(limb(0.16, 0.52, 0.16, hide, lx, 0.52, lz));
+        legs.push(leg(0.16, 0.52, 0.16, hide, lx, 0.52, lz));
       legs.forEach((l) => g.add(l));
       g.userData.legs = legs;
     },
@@ -193,8 +207,8 @@
       g.add(box(0.42, 0.72, 0.22, faceMat("ribs", "#bdbdb4", (px) => {
         for (const y of [3, 6, 9, 12]) for (let x = 2; x < 14; x++) px(x, y, "#8e8e86");
       }), 0, 0.94, 0));
-      const legs = [limb(0.14, 0.56, 0.14, bone, -0.12, 0.56, 0),
-                    limb(0.14, 0.56, 0.14, bone, 0.12, 0.56, 0)];
+      const legs = [leg(0.14, 0.56, 0.14, bone, -0.12, 0.56, 0),
+                    leg(0.14, 0.56, 0.14, bone, 0.12, 0.56, 0)];
       legs.forEach((l) => g.add(l));
       const arms = [];
       for (const sx of [-1, 1]) {
@@ -227,6 +241,24 @@
       g.userData.legs = legs;
       g.userData.spider = true;
     },
+    snake(g) {
+      const scale = speckleMat("#4f7a2c", ["#446a24", "#5d8a35", "#3a5c1e"], 0.5);
+      g.add(head(0.26, 0.2, 0.35, scale,
+        faceMat("snake", "#4f7a2c", (px) => {
+          px(4, 6, "#e8c93c"); px(5, 6, "#e8c93c");
+          px(10, 6, "#e8c93c"); px(11, 6, "#e8c93c");   // yellow eyes
+        }),
+        0, 0.18, -0.55));
+      g.add(box(0.06, 0.02, 0.16, 0xd23434, 0, 0.12, -0.8));   // tongue
+      const segs = [];                       // body segments slither sideways
+      for (let i = 0; i < 4; i++) {
+        const s = box(0.22 - i * 0.03, 0.16 - i * 0.02, 0.38, scale,
+                      0, 0.13 - i * 0.01, -0.22 + i * 0.34);
+        segs.push(s);
+        g.add(s);
+      }
+      g.userData.snake = segs;
+    },
     deer(g) {
       const fur = speckleMat("#8a5f3c", ["#7d5535", "#976a44", "#704c2d"], 0.45);
       g.add(box(0.42, 0.5, 0.95, fur, 0, 0.95, 0));
@@ -241,7 +273,7 @@
       g.add(box(0.12, 0.14, 0.1, 0xf2efe6, 0, 1.05, 0.5));        // white tail
       const legs = [];
       for (const [lx, lz] of [[-0.14, -0.32], [0.14, -0.32], [-0.14, 0.32], [0.14, 0.32]])
-        legs.push(limb(0.1, 0.7, 0.1, fur, lx, 0.7, lz));
+        legs.push(leg(0.1, 0.7, 0.1, fur, lx, 0.7, lz));
       legs.forEach((l) => g.add(l));
       g.userData.legs = legs;
     },
@@ -251,8 +283,15 @@
       g.add(head(0.55, 0.5, 0.5, hide,
         faceMat("elephant", "#8f8f95", (px) => eyes(px, 5, "#141414")),
         0, 1.45, -0.85));
-      g.add(box(0.06, 0.45, 0.4, hide, -0.34, 1.5, -0.8));         // ears
-      g.add(box(0.06, 0.45, 0.4, hide, 0.34, 1.5, -0.8));
+      const ears = [];                       // big ears, hinged for flapping
+      for (const sx of [-1, 1]) {
+        const ear = new THREE.Group();
+        ear.position.set(sx * 0.28, 1.5, -0.8);
+        ear.add(box(0.06, 0.45, 0.4, hide, sx * 0.08, 0, 0));
+        ears.push(ear);
+        g.add(ear);
+      }
+      g.userData.ears = ears;
       g.add(box(0.07, 0.07, 0.32, 0xeae6da, -0.16, 1.22, -1.18));  // tusks
       g.add(box(0.07, 0.07, 0.32, 0xeae6da, 0.16, 1.22, -1.18));
       const trunk = new THREE.Group();                              // swinging trunk
@@ -262,7 +301,7 @@
       g.userData.tailX = trunk;
       const legs = [];
       for (const [lx, lz] of [[-0.3, -0.42], [0.3, -0.42], [-0.3, 0.5], [0.3, 0.5]])
-        legs.push(limb(0.26, 0.72, 0.26, hide, lx, 0.72, lz));
+        legs.push(leg(0.26, 0.72, 0.26, hide, lx, 0.72, lz));
       legs.forEach((l) => g.add(l));
       g.userData.legs = legs;
     },
@@ -277,7 +316,7 @@
       g.add(box(0.05, 0.14, 0.05, 0xb27a35, 0.08, 3.32, -0.45));
       const legs = [];
       for (const [lx, lz] of [[-0.2, -0.38], [0.2, -0.38], [-0.2, 0.38], [0.2, 0.38]])
-        legs.push(limb(0.15, 1.25, 0.15, hide, lx, 1.25, lz));
+        legs.push(leg(0.15, 1.25, 0.15, hide, lx, 1.25, lz));
       legs.forEach((l) => g.add(l));
       g.userData.legs = legs;
     },
@@ -300,7 +339,7 @@
       g.userData.tail = tail;
       const legs = [];
       for (const [lx, lz] of [[-0.18, -0.3], [0.18, -0.3], [-0.18, 0.38], [0.18, 0.38]])
-        legs.push(limb(0.16, 0.52, 0.16, fur, lx, 0.52, lz));
+        legs.push(leg(0.16, 0.52, 0.16, fur, lx, 0.52, lz));
       legs.forEach((l) => g.add(l));
       g.userData.legs = legs;
     },
@@ -332,7 +371,7 @@
       g.userData.alwaysFlap = true;
       const legs = [];
       for (const [lx, lz] of [[-0.35, -0.5], [0.35, -0.5], [-0.35, 0.55], [0.35, 0.55]])
-        legs.push(limb(0.2, 0.5, 0.2, scale, lx, 0.9, lz));
+        legs.push(leg(0.2, 0.5, 0.2, scale, lx, 0.9, lz));
       legs.forEach((l) => g.add(l));
       g.userData.legs = legs;
     },
@@ -364,7 +403,7 @@
     chicken: [0.3, 1.0], dog: [0.4, 1.2], zombie: [0.4, 2.0],
     sheep: [0.42, 1.3], cow: [0.45, 1.4], skeleton: [0.4, 2.0], spider: [0.6, 1.0],
     deer: [0.4, 1.8], elephant: [1.0, 2.8], giraffe: [0.6, 4.2],
-    lion: [0.45, 1.3], dragon: [1.1, 2.6],
+    lion: [0.45, 1.3], dragon: [1.1, 2.6], snake: [0.45, 0.6],
   };
 
   class Mobs {
@@ -428,7 +467,10 @@
         const amp = Math.min(0.7, speed * 0.3);
         if (ud.legs && !ud.spider)
           ud.legs.forEach((l, i) => {
-            l.rotation.x = Math.sin(e.phase + (i % 2) * Math.PI) * amp;
+            const ph = e.phase + (i % 2) * Math.PI;
+            l.rotation.x = Math.sin(ph) * amp;
+            const knee = l.userData.knee;   // bends only on the back-swing
+            if (knee) knee.rotation.x = Math.max(0, Math.sin(ph + 0.8)) * amp * 1.2;
           });
         if (ud.spider)
           ud.legs.forEach((l, i) => {
@@ -440,6 +482,17 @@
           });
         if (ud.tail)
           ud.tail.rotation.y = Math.sin(now * 0.009 + e.phase) * 0.45;
+        if (ud.ears) {
+          // elephants flap their big ears now and then (~1s every ~7s)
+          const cyc = (now * 0.001 + e.phase) % 7;
+          const flap = cyc < 1.0 ? Math.sin(now * 0.03) * 0.4 : 0;
+          ud.ears[0].rotation.z = flap;
+          ud.ears[1].rotation.z = -flap;
+        }
+        if (ud.snake)
+          ud.snake.forEach((s, i) => {
+            s.position.x = Math.sin(e.phase * 1.6 + i * 1.1) * Math.min(0.16, 0.05 + speed * 0.04);
+          });
         if (ud.tailX)   // elephant trunk swings gently fore/aft
           ud.tailX.rotation.x = Math.sin(now * 0.004 + e.phase) * 0.25;
         if (ud.wings) {
