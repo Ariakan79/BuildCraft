@@ -456,14 +456,19 @@
       for (const e of this.map.values()) {
         const px = e.group.position.x, pz = e.group.position.z;
         e.group.position.lerp(e.target.p, k);
-        const speed = Math.hypot(e.group.position.x - px, e.group.position.z - pz) / Math.max(dt, 1e-4);
+        // smooth the speed: raw per-frame movement sawtooths at the 10 Hz
+        // snapshot rate, which made the leg animation jitter
+        const instSpeed = Math.hypot(e.group.position.x - px, e.group.position.z - pz) / Math.max(dt, 1e-4);
+        const prev = e.speed === undefined ? instSpeed : e.speed;
+        e.speed = prev + (instSpeed - prev) * Math.min(1, dt * 5);
+        const speed = e.speed;
         let dy = e.target.yaw - e.group.rotation.y;
         dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         e.group.rotation.y += dy * k;
 
         // limb animation driven by the interpolated motion
         const ud = e.group.userData;
-        e.phase += dt * Math.min(16, 5 + speed * 4);
+        e.phase += dt * Math.min(12, 4 + speed * 3);
         const amp = Math.min(0.7, speed * 0.3);
         if (ud.legs && !ud.spider)
           ud.legs.forEach((l, i) => {
