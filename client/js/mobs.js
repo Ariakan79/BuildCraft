@@ -469,8 +469,8 @@
           ud.legs.forEach((l, i) => {
             const ph = e.phase + (i % 2) * Math.PI;
             l.rotation.x = Math.sin(ph) * amp;
-            const knee = l.userData.knee;   // bends only on the back-swing
-            if (knee) knee.rotation.x = Math.max(0, Math.sin(ph + 0.8)) * amp * 1.2;
+            const knee = l.userData.knee;   // shin folds backwards while the thigh lifts
+            if (knee) knee.rotation.x = -Math.max(0, Math.sin(ph + 0.8)) * amp * 1.2;
           });
         if (ud.spider)
           ud.legs.forEach((l, i) => {
