@@ -7,6 +7,7 @@
 
   const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, LEAVES = 7, SAND = 8, WATER = 10, BEDROCK = 11, LOG = 6;
   const SNOWGRASS = 14, COAL_ORE = 15, IRON_ORE = 16;
+  const COBBLE = 4, BRICK = 13, WINDOW = 32, ROOF = 34;
   const SPRUCE_LEAVES = 41, CACTUS = 42, DRY_GRASS = 43;
   const GOLD_ORE = 47, DIAMOND_ORE = 48;
   // blob shape shared by all ore veins (first `size` offsets are used)
@@ -23,6 +24,8 @@
   const FLOW_DRIFT = 12;        // max horizontal distance water travels from its source
   const DIRS = [[1, 0], [-1, 0], [0, 1], [0, -1]];
   const SNOW_LINE = 62;   // grass tops above this height get snow
+  // real-world map overlay classes (tools/build_overlay.py, NRW ALKIS data)
+  const OV_FOREST = 1, OV_GROVE = 2, OV_ROAD = 3, OV_PATH = 4, OV_WATER = 5, OV_BUILDING = 6;
 
   class World {
     constructor(seed) {
@@ -79,6 +82,16 @@
       return h;
     }
 
+    // Land-use class at a column (0 when no real-world overlay is loaded).
+    // Mirrored in server/terrain.py overlay_at.
+    overlayAt(x, z) {
+      const m = MC.mapData;
+      if (!m || !m.overlay) return 0;
+      const mx = x - m.ox, mz = z - m.oz;
+      if (mx >= 0 && mx < m.w && mz >= 0 && mz < m.h) return m.overlay[mz * m.w + mx];
+      return 0;
+    }
+
     // Cave carving: two stretched 3D noises make winding tunnels where both
     // run near their midline, plus occasional larger chambers. Mirrored
     // bit-exactly in server/terrain.py (mobs walk on cave floors).
@@ -115,7 +128,16 @@
     treeAt(x, z) {
       const h = this.heightAt(x, z);
       if (h <= WATER_LEVEL + 1 || h >= HEIGHT - 14) return 0;
-      const density = TREE_DENSITY[this.biomeAt(x, z)];
+      let density = TREE_DENSITY[this.biomeAt(x, z)];
+      // real-world overlay: woods follow the actual forest boundaries; roads,
+      // water and buildings stay clear. Mirrored in server/terrain.py tree_at.
+      if (MC.mapData && MC.mapData.overlay) {
+        const ov = this.overlayAt(x, z);
+        if (ov === OV_FOREST) density = 0.05;
+        else if (ov === OV_GROVE) density = 0.018;
+        else if (ov === 0) density = 0.0012;   // open land: rare solitary trees
+        else return 0;
+      }
       if (!density) return 0;
       const v = N.hash2(this.seed + 999, x, z);
       if (v < 1 - density) return 0;
@@ -263,16 +285,27 @@
           const wx = x0 + lx, wz = z0 + lz;
           const h = this.heightAt(wx, wz);
           const biome = this.biomeAt(wx, wz);
+          const ov = this.overlayAt(wx, wz);
           const beach = h <= WATER_LEVEL + 2;
-          const sandy = beach || biome === "desert";
+          // real-world map mode: temperate surfaces everywhere — no desert
+          // sand or low snow line (biomes still pick the tree species)
+          const real = !!MC.mapData;
+          const sandy = beach || (!real && biome === "desert");
+          const snowy = real ? h >= 78 : (h >= SNOW_LINE || biome === "taiga");
+          const dry = !real && biome === "savanna";
           for (let y = 0; y <= h; y++) {
             let id;
             if (y === 0) id = BEDROCK;
             else if (y < h - 3) id = STONE;
             else if (y < h) id = sandy ? SAND : DIRT;
+            // real-world overlay surfaces: roads, paths, rivers, house floors
+            else if (ov === OV_ROAD) id = COBBLE;
+            else if (ov === OV_PATH) id = DIRT;
+            else if (ov === OV_WATER) id = WATER;
+            else if (ov === OV_BUILDING) id = COBBLE;
             else if (sandy) id = SAND;
-            else if (h >= SNOW_LINE || biome === "taiga") id = SNOWGRASS;
-            else if (biome === "savanna") id = DRY_GRASS;
+            else if (snowy) id = SNOWGRASS;
+            else if (dry) id = DRY_GRASS;
             else id = GRASS;
             // caves hollow out the stone layer (y in [5, h-3) — the dirt cap
             // stays intact; entrances appear where tunnels meet steep slopes)
@@ -388,7 +421,8 @@
         }
       }
 
-      // cacti: small columns scattered on open desert sand
+      // cacti: small columns scattered on open desert sand (noise worlds only)
+      if (!MC.mapData)
       for (let lz = 0; lz < CHUNK; lz++)
         for (let lx = 0; lx < CHUNK; lx++) {
           const wx = x0 + lx, wz = z0 + lz;
@@ -404,6 +438,36 @@
           }
         }
 
+      // Real-world buildings (overlay class 6): hollow brick shells on a
+      // cobble floor — windows and the odd door on outer walls, flat roof.
+      // Interiors are cleared so tree canopies can't poke through rooms.
+      if (MC.mapData && MC.mapData.overlay) {
+        const DOOR = 26, DOOR_TOP = 27;
+        for (let lz = 0; lz < CHUNK; lz++)
+          for (let lx = 0; lx < CHUNK; lx++) {
+            const wx = x0 + lx, wz = z0 + lz;
+            if (this.overlayAt(wx, wz) !== OV_BUILDING) continue;
+            const h = this.heightAt(wx, wz);
+            const top = Math.min(h + 4, HEIGHT - 1);
+            const wall = this.overlayAt(wx + 1, wz) !== OV_BUILDING ||
+                         this.overlayAt(wx - 1, wz) !== OV_BUILDING ||
+                         this.overlayAt(wx, wz + 1) !== OV_BUILDING ||
+                         this.overlayAt(wx, wz - 1) !== OV_BUILDING;
+            for (let y = h + 1; y < top; y++)
+              data[this.blockIndex(lx, y, lz)] = wall ? BRICK : AIR;
+            if (wall) {
+              const r = N.hash2(this.seed + 6066, wx, wz);
+              if (r < 0.1) {
+                data[this.blockIndex(lx, h + 1, lz)] = DOOR;
+                data[this.blockIndex(lx, h + 2, lz)] = DOOR_TOP;
+              } else if (r < 0.45) {
+                data[this.blockIndex(lx, h + 2, lz)] = WINDOW;
+              }
+            }
+            data[this.blockIndex(lx, top, lz)] = ROOF;
+          }
+      }
+
       // Flowers + decorative grass tufts, both biome-specific.
       const POPPY = 24, DANDELION = 25;
       const GRASS_TUFT = 44, DRY_TUFT = 45, FERN = 46;
@@ -415,7 +479,7 @@
         for (let lx = 0; lx < CHUNK; lx++) {
           const wx = x0 + lx, wz = z0 + lz;
           const h = this.heightAt(wx, wz);
-          if (h <= WATER_LEVEL + 2 || h >= SNOW_LINE - 4) continue;
+          if (h <= WATER_LEVEL + 2 || h >= (MC.mapData ? 74 : SNOW_LINE - 4)) continue;
           if (data[this.blockIndex(lx, h + 1, lz)] !== AIR) continue;
           const surface = data[this.blockIndex(lx, h, lz)];
           if (surface !== GRASS && surface !== DRY_GRASS && surface !== SAND && surface !== SNOWGRASS) continue;

@@ -117,6 +117,17 @@ class World:
                 self.hmap_meta = meta
                 self.hmap = {**meta, "data": data}
                 log.info("heightmap loaded: %dx%d blocks", meta["w"], meta["h"])
+                # optional land-use overlay (tools/build_overlay.py): forests,
+                # roads, water, buildings rasterized in the same geometry
+                ov_file = DATA_DIR / "overlay.bin"
+                if ov_file.exists():
+                    ov = ov_file.read_bytes()
+                    if len(ov) == meta["w"] * meta["h"]:
+                        self.hmap["overlay"] = ov
+                        self.hmap_meta = {**meta, "overlay": True}
+                        log.info("land-use overlay loaded")
+                    else:
+                        log.warning("overlay.bin size mismatch — ignoring")
             else:
                 log.warning("map.bin size mismatch — ignoring heightmap")
         if WORLD_FILE.exists():
@@ -606,8 +617,8 @@ def serve_static(connection, request):
         return None  # continue with the WebSocket handshake
     if path == "/healthz":
         return connection.respond(HTTPStatus.OK, "ok\n")
-    if path == "/map.bin":
-        target = DATA_DIR / "map.bin"
+    if path in ("/map.bin", "/overlay.bin"):
+        target = DATA_DIR / path.lstrip("/")
         if not target.is_file():
             return connection.respond(HTTPStatus.NOT_FOUND, "no map\n")
         body = target.read_bytes()

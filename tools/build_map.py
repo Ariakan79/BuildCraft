@@ -85,7 +85,10 @@ def main():
 
     OUT_DIR.mkdir(exist_ok=True)
     (OUT_DIR / "map.bin").write_bytes(blocks.tobytes())
-    meta = {"w": w, "h": h, "ox": -(w // 2), "oz": -(h // 2)}
+    # nw: EPSG:25832 north-west corner — lets tools/build_overlay.py align
+    # vector data (buildings, land use) with this raster
+    meta = {"w": w, "h": h, "ox": -(w // 2), "oz": -(h // 2),
+            "nw": [es[0] * 1000, (ns[-1] + 1) * 1000]}
     (OUT_DIR / "map.json").write_text(json.dumps(meta))
     print(f"map: {w}x{h} blocks, base elevation {vmin:.1f} m -> block {args.base}, {args.vscale} m/block vertical")
     print(f"block heights: min {blocks.min()}, max {blocks.max()}")

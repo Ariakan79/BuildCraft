@@ -91,7 +91,8 @@ class Terrain:
     def __init__(self, seed: int, hmap: dict | None = None):
         self.seed = seed
         # optional real-world heightmap (tools/build_map.py):
-        # {"data": bytes, "w": int, "h": int, "ox": int, "oz": int}
+        # {"data": bytes, "w": int, "h": int, "ox": int, "oz": int,
+        #  "overlay": bytes | None}  (land-use raster, tools/build_overlay.py)
         self.hmap = hmap
         self._heights: dict[tuple[int, int], int] = {}
         self._caves: dict[tuple[int, int, int], bool] = {}
@@ -131,6 +132,17 @@ class Terrain:
             if len(self._heights) > 200_000:   # bound the cache
                 self._heights.clear()
         return h
+
+    def overlay_at(self, x: int, z: int) -> int:
+        """Land-use class (client world.js overlayAt): 0 none, 1 forest,
+        2 grove, 3 road, 4 path, 5 water, 6 building."""
+        if self.hmap is None or not self.hmap.get("overlay"):
+            return 0
+        m = self.hmap
+        mx, mz = x - m["ox"], z - m["oz"]
+        if 0 <= mx < m["w"] and 0 <= mz < m["h"]:
+            return m["overlay"][mz * m["w"] + mx]
+        return 0
 
     def cave_at(self, x: int, y: int, z: int) -> bool:
         """Bit-exact mirror of client world.js caveAt."""
@@ -175,6 +187,18 @@ class Terrain:
         if h <= WATER_LEVEL + 1 or h >= HEIGHT - 14:
             return 0
         density = self._TREE_DENSITY[self.biome_at(x, z)]
+        # real-world overlay: woods follow actual forest boundaries (mirror of
+        # client world.js treeAt)
+        if self.hmap is not None and self.hmap.get("overlay"):
+            ov = self.overlay_at(x, z)
+            if ov == 1:
+                density = 0.05
+            elif ov == 2:
+                density = 0.018
+            elif ov == 0:
+                density = 0.0012
+            else:
+                return 0
         if not density:
             return 0
         v = _hash2(self.seed + 999, x, z)

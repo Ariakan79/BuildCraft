@@ -588,10 +588,13 @@
     MC.net.onInit = (msg) => {
       // real-world heightmap mode: fetch the raster before the world starts
       if (msg.map && !MC.mapData) {
-        fetch("/map.bin")
-          .then((r) => r.arrayBuffer())
-          .then((buf) => {
-            MC.mapData = { ...msg.map, data: new Uint8Array(buf) };
+        const parts = [fetch("/map.bin").then((r) => r.arrayBuffer())];
+        if (msg.map.overlay)
+          parts.push(fetch("/overlay.bin").then((r) => r.arrayBuffer()).catch(() => null));
+        Promise.all(parts)
+          .then(([hbuf, obuf]) => {
+            MC.mapData = { ...msg.map, data: new Uint8Array(hbuf) };
+            if (obuf) MC.mapData.overlay = new Uint8Array(obuf);
             startGame(msg);
           })
           .catch(() => startGame(msg));   // fall back to noise terrain
