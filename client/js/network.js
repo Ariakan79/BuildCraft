@@ -96,6 +96,10 @@
             : "Creative mode disabled — back to survival.", true);
           if (MC.invui && MC.invui.open) MC.invui.render();
           break;
+        case "speed":
+          MC.player.speedMult = m.mult || 1;
+          MC.ui.addChat(null, "Movement speed set to " + (m.mult || 1) + "x.", true);
+          break;
         case "con":
           MC.ui.consolePrint(m.text, false);
           break;

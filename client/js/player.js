@@ -237,7 +237,8 @@
 
       this.sneaking = this.key("sneak") && !this.flying;
       const sprint = this.key("sprint") && !this.sneaking;
-      let speed = this.flying ? C.FLY_SPEED : sprint ? C.SPRINT_SPEED : C.WALK_SPEED;
+      let speed = (this.flying ? C.FLY_SPEED : sprint ? C.SPRINT_SPEED : C.WALK_SPEED)
+                  * (this.speedMult || 1);   // admin /speed multiplier
       if (this.sneaking) speed *= 0.35;
       if (this.inWater && !this.flying) speed *= 0.6;
 

@@ -164,6 +164,7 @@ class World:
 world = World()
 players: dict = {}          # websocket -> player state dict
 next_id = 1
+speed_overrides: dict = {}  # lowercased name -> admin /speed multiplier
 terrain: Terrain | None = None      # created after world.load() (needs seed)
 mobman: MobManager | None = None
 
@@ -241,6 +242,10 @@ async def handle_player(ws):
         "players": [player_public(p) for p in players.values()],
     }))
     await broadcast({"t": "join", "player": player_public(player)}, exclude=ws)
+    # re-apply an admin /speed override across reconnects (in-memory only)
+    mult = speed_overrides.get(player["name"].lower())
+    if mult:
+        await ws.send(json.dumps({"t": "speed", "mult": mult}))
 
     try:
         async for raw in ws:
@@ -409,6 +414,7 @@ async def handle_command(ws, player: dict, text: str) -> str:
             "/players                  list online players\n"
             "/spawn <kind> [count]     spawn mobs (chicken/dog/sheep/cow/zombie/skeleton/spider)\n"
             "/creative [on|off] [player]  toggle creative mode (fast breaking, no damage)\n"
+            "/speed <mult> [player]    movement speed multiplier (0.25-10, 1 = normal)\n"
             "/mobs <on|off>            enable/disable natural mob spawning\n"
             "/butcher                  remove all mobs\n"
             "/clear                    wipe ALL player edits (reset terrain)\n"
@@ -490,6 +496,28 @@ async def handle_command(ws, player: dict, text: str) -> str:
         await target_ws.send(json.dumps({"t": "mode", "creative": on}))
         who = "you" if target is player else target["name"]
         return f"Creative mode {'enabled' if on else 'disabled'} for {who}."
+
+    if cmd == "speed":
+        target_ws, target = ws, player
+        mult = None
+        for a in args:
+            try:
+                mult = max(0.25, min(10.0, float(a)))
+            except ValueError:
+                target_ws = next((w for w, p in players.items()
+                                  if p["name"].lower() == a.lower()), None)
+                if not target_ws:
+                    return f"Player '{a}' not found."
+                target = players[target_ws]
+        if mult is None:
+            return "Usage: /speed <mult> [player]  (e.g. /speed 3 Ar, /speed 1 = normal)"
+        if mult == 1:
+            speed_overrides.pop(target["name"].lower(), None)
+        else:
+            speed_overrides[target["name"].lower()] = mult
+        await target_ws.send(json.dumps({"t": "speed", "mult": mult}))
+        who = "you" if target is player else target["name"]
+        return f"Movement speed of {who} set to {mult:g}x."
 
     if cmd == "mobs":
         if args and args[0] in ("on", "off"):
