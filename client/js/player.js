@@ -293,9 +293,23 @@
           }
         }
       };
+      const preX = this.pos.x, preZ = this.pos.z;
       move("y", this.vel.y * dt);
       move("x", this.vel.x * dt);
       move("z", this.vel.z * dt);
+
+      // footsteps: every ~1.8 blocks walked on solid ground, voiced by the
+      // block under the feet; entering water splashes
+      if (this.onGround && !this.flying) {
+        this.stepDist = (this.stepDist || 0) + Math.hypot(this.pos.x - preX, this.pos.z - preZ);
+        if (this.stepDist >= 1.8) {
+          this.stepDist = 0;
+          MC.sfx.step(this.world.getBlock(Math.floor(this.pos.x), Math.floor(this.pos.y - 0.1), Math.floor(this.pos.z)));
+        }
+      }
+      const nowInWater = this.world.isWaterAt(this.pos.x, this.pos.y + 0.4, this.pos.z);
+      if (nowInWater && !this._wasInWater) MC.sfx.splash();
+      this._wasInWater = nowInWater;
 
       if (this.pos.y < -10) { // fell out of the world somehow
         const s = this.world.spawnPoint();
@@ -478,7 +492,7 @@
       if (MC.creative) return; // server filters too; guard against stragglers
       this.hp -= dmg;
       this.lastHurt = performance.now();
-      MC.sfx.break();
+      MC.sfx.hurt();
       MC.ui.hurtFlash();
       if (fromPos) {
         const away = new THREE.Vector3(this.pos.x - fromPos[0], 0, this.pos.z - fromPos[1]);
@@ -532,7 +546,7 @@
         MC.ui.renderHearts();
         MC.ui.renderHunger();
         MC.swingArm && MC.swingArm();
-        MC.sfx.place();
+        MC.sfx.eat();
         return;
       }
 
@@ -588,20 +602,22 @@
         const open = id === 28 || id === 29;
         send(t.x, bottomY, t.z, open ? 26 : 28);
         send(t.x, bottomY + 1, t.z, open ? 27 : 29);
-        MC.sfx.place();
+        MC.sfx.door(!open);
         return true;
       }
       if (id === 30 || id === 31) {          // trapdoor
         send(t.x, t.y, t.z, id === 30 ? 31 : 30);
-        MC.sfx.place();
+        MC.sfx.door(id === 30);
         return true;
       }
       if (id === 33) {                       // chest
         MC.invui.openChest(t.x, t.y, t.z);
+        MC.sfx.chest(true);
         return true;
       }
       if (id === 38 || id === 40) {          // bed: set spawn + sleep at night
         MC.net.send({ t: "sleep", x: t.x, y: t.y, z: t.z });
+        MC.sfx.sleep();
         const tod = MC.timeOfDay();
         if (tod > 0.5 && tod < 0.995) {
           MC.net.send({ t: "cmd", text: "/time sunrise" });

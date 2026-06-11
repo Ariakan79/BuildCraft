@@ -82,6 +82,11 @@
       if (d < 50 * 50) cells.push([d, x, y, z, id]);
     }
     cells.sort((a, b) => a[0] - b[0]);
+    // fire crackle follows the nearest burning block / torch (held torch too)
+    const nearestD = cells.length ? Math.sqrt(cells[0][0]) : Infinity;
+    const handTorch = held && held.id === 39 ? 0.3 : 0;
+    MC.sfx.setFireAmbient(Math.max(handTorch,
+      Math.max(0, Math.min(1, 1 - nearestD / 14))));
     for (let i = 0; i < fireLights.length; i++) {
       const l = fireLights[i];
       if (i < cells.length) {

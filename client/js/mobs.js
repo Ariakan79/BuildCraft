@@ -451,7 +451,8 @@
           const group = makeMob(m.k);
           group.position.set(m.p[0], m.p[1], m.p[2]);
           this.scene.add(group);
-          e = { group, kind: m.k, target: { p: new THREE.Vector3(), yaw: 0 }, phase: Math.random() * 7 };
+          e = { group, kind: m.k, target: { p: new THREE.Vector3(), yaw: 0 },
+                phase: Math.random() * 7, callT: 3 + Math.random() * 10 };
           this.map.set(m.i, e);
         }
         e.target.p.set(m.p[0], m.p[1], m.p[2]);
@@ -539,6 +540,17 @@
         const fire = ud.fire;
         fire.visible = !!e.burning;
         if (fire.visible) fire.material.opacity = 0.3 + 0.25 * Math.abs(Math.sin(now * 0.02));
+
+        // ambient calls, volume by distance to the player
+        e.callT -= dt;
+        if (e.callT <= 0) {
+          e.callT = 5 + Math.random() * 12;
+          if (MC.player) {
+            const p = MC.player.pos;
+            const d = Math.hypot(e.group.position.x - p.x, e.group.position.z - p.z);
+            MC.sfx.mob(e.kind, d);
+          }
+        }
       }
     }
 
