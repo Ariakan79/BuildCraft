@@ -18,6 +18,7 @@ The 2nd height percentile (e.g. a lake surface) is mapped to block 20,
 two below the engine's water level of 22 — so real lakes become water.
 """
 
+import argparse
 import json
 import re
 import sys
@@ -27,16 +28,27 @@ import numpy as np
 import tifffile
 
 DOWNSAMPLE = 4          # 4x4 m -> 1 block
-SEA_BLOCK = 20          # block height assigned to the lowest terrain (p2)
 BLOCK_MIN, BLOCK_MAX = 2, 88
 OUT_DIR = Path(__file__).resolve().parent.parent / "server" / "data"
 
 TILE_RE = re.compile(r"dgm1_32_(\d+)_(\d+)_1_")
 
 
-def main(paths):
+def main():
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("tiles", nargs="+")
+    ap.add_argument("--base", type=int, default=20,
+                    help="block height for the lowest terrain (p2). 20 = below "
+                         "the water line (lakes flood); 24 = dry valley floors")
+    ap.add_argument("--vscale", type=float, default=DOWNSAMPLE,
+                    help="meters per block vertically (default: same as horizontal)")
+    ap.add_argument("--vmin-pct", type=float, default=2.0,
+                    help="height percentile mapped to --base. 2 suits lake areas "
+                         "(the lake surface dominates the low end); use ~0.1 for "
+                         "lake-free terrain so the deepest valley stays dry")
+    args = ap.parse_args()
     tiles = {}
-    for p in map(Path, paths):
+    for p in map(Path, args.tiles):
         m = TILE_RE.search(p.name)
         if not m:
             print(f"skip (no tile coords in name): {p.name}")
@@ -62,18 +74,23 @@ def main(paths):
         grid[gz:gz + km, gx:gx + km] = a
         print(f"tile E{e} N{n} -> grid ({gx},{gz})")
 
-    vmin = float(np.nanpercentile(grid, 2))
-    blocks = np.round(SEA_BLOCK + (grid - vmin) / DOWNSAMPLE)
-    blocks = np.clip(np.nan_to_num(blocks, nan=12), BLOCK_MIN, BLOCK_MAX).astype(np.uint8)
+    vmin = float(np.nanpercentile(grid, args.vmin_pct))
+    vmax = float(np.nanmax(grid))
+    blocks = np.round(args.base + (grid - vmin) / args.vscale)
+    clipped = float((blocks > BLOCK_MAX).mean()) * 100
+    if clipped > 0.5:
+        print(f"WARNING: {clipped:.1f}% of the area clips at block {BLOCK_MAX} — "
+              f"consider --vscale {round((vmax - vmin) / (BLOCK_MAX - args.base) + 0.1, 1)}")
+    blocks = np.clip(np.nan_to_num(blocks, nan=args.base + 2), BLOCK_MIN, BLOCK_MAX).astype(np.uint8)
 
     OUT_DIR.mkdir(exist_ok=True)
     (OUT_DIR / "map.bin").write_bytes(blocks.tobytes())
     meta = {"w": w, "h": h, "ox": -(w // 2), "oz": -(h // 2)}
     (OUT_DIR / "map.json").write_text(json.dumps(meta))
-    print(f"map: {w}x{h} blocks, base elevation {vmin:.1f} m -> block {SEA_BLOCK}")
+    print(f"map: {w}x{h} blocks, base elevation {vmin:.1f} m -> block {args.base}, {args.vscale} m/block vertical")
     print(f"block heights: min {blocks.min()}, max {blocks.max()}")
     print(f"wrote {OUT_DIR / 'map.bin'} ({blocks.nbytes} bytes) and map.json")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1:])
+    main()
