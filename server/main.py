@@ -364,6 +364,7 @@ async def handle_command(ws, player: dict, text: str) -> str:
             "/time <day|night|sunrise|sunset|0..1>  set world time\n"
             "/tp <x> <y> <z>           teleport to coordinates\n"
             "/tp <player>              teleport to a player\n"
+            "/tp <player> <x> <y> <z>  teleport another player\n"
             "/players                  list online players\n"
             "/spawn <kind> [count]     spawn mobs (chicken/dog/sheep/cow/zombie/skeleton/spider)\n"
             "/creative [on|off] [player]  toggle creative mode (fast breaking, no damage)\n"
@@ -391,6 +392,18 @@ async def handle_command(ws, player: dict, text: str) -> str:
         return f"Time set to {tod:.2f}."
 
     if cmd == "tp":
+        if len(args) == 4:
+            # /tp <player> <x> <y> <z>: teleport someone else
+            target_ws = next((w for w, p in players.items()
+                              if p["name"].lower() == args[0].lower()), None)
+            if not target_ws:
+                return f"Player '{args[0]}' not found."
+            try:
+                x, y, z = float(args[1]), float(args[2]), float(args[3])
+            except ValueError:
+                return "Usage: /tp <player> <x> <y> <z>"
+            await target_ws.send(json.dumps({"t": "teleport", "p": [x, y, z]}))
+            return f"Teleported {players[target_ws]['name']} to {x:.0f} {y:.0f} {z:.0f}."
         if len(args) == 3:
             try:
                 x, y, z = float(args[0]), float(args[1]), float(args[2])
