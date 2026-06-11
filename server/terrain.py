@@ -88,12 +88,21 @@ def _fbm3(seed: int, x: float, y: float, z: float, octaves: int) -> float:
 
 
 class Terrain:
-    def __init__(self, seed: int):
+    def __init__(self, seed: int, hmap: dict | None = None):
         self.seed = seed
+        # optional real-world heightmap (tools/build_map.py):
+        # {"data": bytes, "w": int, "h": int, "ox": int, "oz": int}
+        self.hmap = hmap
         self._heights: dict[tuple[int, int], int] = {}
         self._caves: dict[tuple[int, int, int], bool] = {}
 
     def height_at(self, x: int, z: int) -> int:
+        if self.hmap is not None:
+            m = self.hmap
+            mx, mz = x - m["ox"], z - m["oz"]
+            if 0 <= mx < m["w"] and 0 <= mz < m["h"]:
+                return m["data"][mz * m["w"] + mx]
+            return 12   # open sea beyond the mapped area
         key = (x, z)
         h = self._heights.get(key)
         if h is None:

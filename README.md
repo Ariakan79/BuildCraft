@@ -137,3 +137,21 @@ put certbot/LE on the server block as usual — the client automatically uses
 
 World data lives in `server/data/world.json` (saved every 30 s when dirty and
 on shutdown). Delete it to regenerate a fresh world with a new seed.
+
+## Real-world terrain (optional)
+
+`tools/build_map.py` builds the world from real elevation data instead of a
+seed. Example — the Rursee area in the Eifel from NRW open data
+([opengeodata.nrw.de](https://www.opengeodata.nrw.de), DGM1, licence DL-DE Zero):
+
+```bash
+server/.venv/bin/pip install tifffile imagecodecs numpy
+# download some 1 km tiles (UTM32 E314-316 / N5610-5612 = Rursee):
+curl -O https://www.opengeodata.nrw.de/produkte/geobasis/hm/dgm1_tiff/dgm1_tiff/dgm1_32_315_5611_1_nw_2021.tif
+server/.venv/bin/python tools/build_map.py dgm1_32_*.tif
+# restart the server — it logs "heightmap loaded"
+```
+
+Scaling is 4 m per block (true proportions); the lowest terrain (a lake
+surface) lands just below the water line, so real lakes become water.
+Delete `server/data/map.bin` and `map.json` to go back to seed terrain.

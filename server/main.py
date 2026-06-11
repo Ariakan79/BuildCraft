@@ -81,6 +81,8 @@ class World:
         self.inventories: dict[str, list] = {}   # player name (lower) -> slots
         self.chests: dict[str, list] = {}        # "x,y,z" -> chest slots
         self.spawns: dict[str, list] = {}        # player name (lower) -> bed spawn [x,y,z]
+        self.hmap = None                         # optional real-world heightmap
+        self.hmap_meta = None
         self.dirty = False
         self.t0 = time.monotonic()
         self.time_offset = DAY_LENGTH * 0.3   # start mid-morning
@@ -105,6 +107,18 @@ class World:
         return True
 
     def load(self):
+        # optional real-world heightmap (tools/build_map.py); when present,
+        # both sides replace noise heightAt with lookups into this raster
+        meta_file, bin_file = DATA_DIR / "map.json", DATA_DIR / "map.bin"
+        if meta_file.exists() and bin_file.exists():
+            meta = json.loads(meta_file.read_text())
+            data = bin_file.read_bytes()
+            if len(data) == meta["w"] * meta["h"]:
+                self.hmap_meta = meta
+                self.hmap = {**meta, "data": data}
+                log.info("heightmap loaded: %dx%d blocks", meta["w"], meta["h"])
+            else:
+                log.warning("map.bin size mismatch — ignoring heightmap")
         if WORLD_FILE.exists():
             data = json.loads(WORLD_FILE.read_text())
             self.seed = data["seed"]
@@ -212,6 +226,7 @@ async def handle_player(ws):
         "edits": world.edits,
         "inv": world.inventories.get(player["name"].lower()),
         "spawn": world.spawns.get(player["name"].lower()),
+        "map": world.hmap_meta,
         "players": [player_public(p) for p in players.values()],
     }))
     await broadcast({"t": "join", "player": player_public(player)}, exclude=ws)
@@ -591,6 +606,17 @@ def serve_static(connection, request):
         return None  # continue with the WebSocket handshake
     if path == "/healthz":
         return connection.respond(HTTPStatus.OK, "ok\n")
+    if path == "/map.bin":
+        target = DATA_DIR / "map.bin"
+        if not target.is_file():
+            return connection.respond(HTTPStatus.NOT_FOUND, "no map\n")
+        body = target.read_bytes()
+        headers = Headers([
+            ("Content-Type", "application/octet-stream"),
+            ("Content-Length", str(len(body))),
+            ("Cache-Control", "no-cache"),
+        ])
+        return Response(HTTPStatus.OK, "OK", headers, body)
 
     if path == "/":
         path = "/index.html"
@@ -612,7 +638,7 @@ async def main():
     global terrain, mobman
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     world.load()
-    terrain = Terrain(world.seed)
+    terrain = Terrain(world.seed, world.hmap)
     mobman = MobManager(terrain, world)
 
     stop = asyncio.get_running_loop().create_future()

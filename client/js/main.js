@@ -585,7 +585,20 @@
     localStorage.setItem("buildcraftname", name);
     document.getElementById("playbtn").disabled = true;
     MC.net = new MC.Network();
-    MC.net.onInit = startGame;
+    MC.net.onInit = (msg) => {
+      // real-world heightmap mode: fetch the raster before the world starts
+      if (msg.map && !MC.mapData) {
+        fetch("/map.bin")
+          .then((r) => r.arrayBuffer())
+          .then((buf) => {
+            MC.mapData = { ...msg.map, data: new Uint8Array(buf) };
+            startGame(msg);
+          })
+          .catch(() => startGame(msg));   // fall back to noise terrain
+      } else {
+        startGame(msg);
+      }
+    };
     MC.net.connect(name);
   }
   document.getElementById("playbtn").addEventListener("click", play);

@@ -38,6 +38,14 @@
     blockIndex(x, y, z) { return x + z * CHUNK + y * CHUNK * CHUNK; }
 
     heightAt(x, z) {
+      // optional real-world heightmap mode (tools/build_map.py): both client
+      // and server replace the noise with lookups into the same raster
+      if (MC.mapData) {
+        const m = MC.mapData;
+        const mx = x - m.ox, mz = z - m.oz;
+        if (mx >= 0 && mx < m.w && mz >= 0 && mz < m.h) return m.data[mz * m.w + mx];
+        return 12;   // open sea beyond the mapped area
+      }
       const k = x + "," + z;
       let h = this.heights.get(k);
       if (h === undefined) {
