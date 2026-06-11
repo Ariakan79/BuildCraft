@@ -8,6 +8,10 @@
   const AIR = 0, GRASS = 1, DIRT = 2, STONE = 3, LEAVES = 7, SAND = 8, WATER = 10, BEDROCK = 11, LOG = 6;
   const SNOWGRASS = 14, COAL_ORE = 15, IRON_ORE = 16;
   const SPRUCE_LEAVES = 41, CACTUS = 42, DRY_GRASS = 43;
+  const GOLD_ORE = 47, DIAMOND_ORE = 48;
+  // blob shape shared by all ore veins (first `size` offsets are used)
+  const VEIN_OFFSETS = [[0, 0, 0], [1, 0, 0], [0, 0, 1], [0, 1, 0], [1, 0, 1],
+                        [1, 1, 0], [0, 1, 1], [-1, 0, 0], [0, 0, -1], [1, 1, 1]];
   // trees per column before the local-max spacing filter (0 = no trees)
   const TREE_DENSITY = { forest: 0.022, jungle: 0.035, taiga: 0.018,
                          meadow: 0.0015, savanna: 0.003, desert: 0 };
@@ -65,6 +69,19 @@
         this.heights.set(k, h);
       }
       return h;
+    }
+
+    // Cave carving: two stretched 3D noises make winding tunnels where both
+    // run near their midline, plus occasional larger chambers. Mirrored
+    // bit-exactly in server/terrain.py (mobs walk on cave floors).
+    caveAt(x, y, z) {
+      const s = this.seed;
+      const a = N.fbm3(s + 4451, x * 0.015, y * 0.03, z * 0.015, 2);
+      if (Math.abs(a - 0.5) < 0.044) {
+        const b = N.fbm3(s + 6373, x * 0.015, y * 0.03, z * 0.015, 2);
+        if (Math.abs(b - 0.5) < 0.044) return true;
+      }
+      return N.fbm3(s + 8093, x * 0.012, y * 0.024, z * 0.012, 2) > 0.76;
     }
 
     // Biome from temperature + moisture noise. ~285-block wavelength keeps
@@ -241,24 +258,52 @@
           for (let y = 0; y <= h; y++) {
             let id;
             if (y === 0) id = BEDROCK;
-            else if (y < h - 3) {
-              id = STONE;
-              // deterministic ore scatter: iron deep, coal in the upper stone
-              const r = N.hash2(this.seed + 811 + y * 101, wx, wz);
-              if (y < 28 && r < 0.007) id = IRON_ORE;
-              else if (y < 44 && r < 0.02) id = COAL_ORE;
-            }
+            else if (y < h - 3) id = STONE;
             else if (y < h) id = sandy ? SAND : DIRT;
             else if (sandy) id = SAND;
             else if (h >= SNOW_LINE || biome === "taiga") id = SNOWGRASS;
             else if (biome === "savanna") id = DRY_GRASS;
             else id = GRASS;
+            // caves hollow out the stone layer (y in [5, h-3) — the dirt cap
+            // stays intact; entrances appear where tunnels meet steep slopes)
+            if (y >= 5 && id === STONE && this.caveAt(wx, y, wz)) id = AIR;
             data[this.blockIndex(lx, y, lz)] = id;
           }
           for (let y = h + 1; y <= WATER_LEVEL; y++)
             data[this.blockIndex(lx, y, lz)] = WATER;
         }
       }
+
+      // Ore veins: seeded per column, a 4-9 block blob in the ore's depth
+      // band. Replaces only stone, so veins show in cave walls. NOTE: the
+      // helper hashes use far-apart seeds + twisted coordinates — nearby
+      // seeds correlate strongly and skew the distribution.
+      for (let sz = z0 - 2; sz < z0 + CHUNK + 2; sz++)
+        for (let sx = x0 - 2; sx < x0 + CHUNK + 2; sx++) {
+          if (N.hash2(this.seed + 1213, sx, sz) >= 0.025) continue;
+          const h = this.heightAt(sx, sz);
+          const maxY = Math.min(h - 4, 58);
+          if (maxY <= 8) continue;
+          // type first (fixed weights), then a depth inside the type's band
+          const roll = N.hash2(this.seed + 35317, sx + 131, sz - 257);
+          let ore, lo, hi;
+          if (roll < 0.07) { ore = DIAMOND_ORE; lo = 5; hi = 13; }
+          else if (roll < 0.2) { ore = GOLD_ORE; lo = 6; hi = 20; }
+          else if (roll < 0.5) { ore = IRON_ORE; lo = 8; hi = 32; }
+          else { ore = COAL_ORE; lo = 16; hi = 58; }
+          hi = Math.min(hi, maxY);
+          if (hi < lo) continue;
+          const vy = lo + Math.floor(N.hash2(this.seed + 70921, sz, sx) * (hi - lo + 1));
+          const size = 4 + Math.floor(N.hash2(this.seed + 91193, sz + 53, sx + 89) * 6);
+          for (let i = 0; i < size; i++) {
+            const o = VEIN_OFFSETS[i];
+            const lx = sx + o[0] - x0, lz = sz + o[2] - z0;
+            const wy = vy + o[1];
+            if (lx < 0 || lx >= CHUNK || lz < 0 || lz >= CHUNK || wy < 1 || wy >= HEIGHT) continue;
+            const idx = this.blockIndex(lx, wy, lz);
+            if (data[idx] === STONE) data[idx] = ore;
+          }
+        }
 
       // Flow water: natural springs + player-placed sources within reach of
       // this chunk; their emitted flow (flowFrom) is written into air cells.

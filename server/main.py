@@ -44,15 +44,16 @@ DAY_LENGTH = 600            # must match client config.js
 # no sea water/bedrock/derived flow water; 19 = fire (lighter), 20 = water source,
 # 24/25 = flowers, 26-29 door parts, 30/31 trapdoor, 32 window, 33 chest,
 # 34-37 roof slopes, 38/40 bed foot/head, 39 torch, 41 spruce leaves,
-# 42 cactus, 43 dry grass, 44-46 grass tufts/fern
-PLACEABLE = set(range(0, 10)) | set(range(12, 18)) | {19, 20} | set(range(24, 47))
+# 42 cactus, 43 dry grass, 44-46 grass tufts/fern, 47/48 gold/diamond ore,
+# 49 ladder
+PLACEABLE = set(range(0, 10)) | set(range(12, 18)) | {19, 20} | set(range(24, 50))
 FIRE_ID = 19
 FIRE_MAX_AGE = 12           # seconds before the server extinguishes a fire edit
 MAX_PLAYERS = 32
 TICK_RATE = 10              # position broadcasts per second
 
 # item ids the client may claim to hold (client items.js) + melee damage
-VALID_ITEMS = PLACEABLE | set(range(100, 120))   # 116 wool, 117 banana, 118/119 meat
+VALID_ITEMS = PLACEABLE | set(range(100, 125))   # ...120 gold, 121 diamond, 122-124 diamond tools
 
 # kind -> [(item, min, max), ...] sent privately to the killer
 MOB_DROPS = {
@@ -66,7 +67,7 @@ MOB_DROPS = {
     "giraffe":  [(118, 1, 2)],
 }
 ITEM_DAMAGE = {101: 2, 102: 3, 103: 3, 104: 4, 105: 2, 106: 2, 107: 5, 108: 8,
-               111: 4, 112: 5, 113: 3, 114: 10}
+               111: 4, 112: 5, 113: 3, 114: 10, 122: 5, 123: 6, 124: 14}
 HAND_DAMAGE = 2
 
 log = logging.getLogger("buildcraft")

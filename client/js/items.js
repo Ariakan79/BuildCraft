@@ -28,6 +28,11 @@
     117: { name: "Banana",        kind: "food", stack: 16, heal: 4, food: 3 },
     118: { name: "Raw Meat",      kind: "food", stack: 16, heal: 0, food: 3 },
     119: { name: "Cooked Meat",   kind: "food", stack: 16, heal: 2, food: 8 },
+    120: { name: "Gold Ingot",    kind: "material", stack: 64 },
+    121: { name: "Diamond",       kind: "material", stack: 64 },
+    122: { name: "Diamond Pickaxe", kind: "tool", stack: 1, class: "pickaxe", tier: 4, speed: 8, dur: 600, dmg: 5 },
+    123: { name: "Diamond Axe",     kind: "tool", stack: 1, class: "axe",     tier: 4, speed: 8, dur: 600, dmg: 6 },
+    124: { name: "Diamond Sword",   kind: "tool", stack: 1, class: "sword",   tier: 4, speed: 1, dur: 600, dmg: 14 },
   };
 
   const BLOCK_NAMES = {
@@ -42,10 +47,11 @@
     34: "Roof", 35: "Roof", 36: "Roof", 37: "Roof", 38: "Bed", 39: "Torch", 40: "Bed",
     41: "Spruce Leaves", 42: "Cactus", 43: "Dry Grass",
     44: "Grass Tuft", 45: "Dry Tuft", 46: "Fern",
+    47: "Gold Ore", 48: "Diamond Ore", 49: "Ladder",
   };
 
   // blocks offered in the creative "Blocks" tab (tools must be crafted)
-  const PALETTE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16, 17, 24, 25, 26, 30, 32, 33, 34, 38, 39, 41, 42, 43, 44, 45, 46];
+  const PALETTE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 12, 13, 14, 15, 16, 17, 24, 25, 26, 30, 32, 33, 34, 38, 39, 41, 42, 43, 44, 45, 46, 47, 48, 49];
 
   // breaking rules: hard = seconds by hand, tool = preferred tool class,
   // needsTool = no drop without the right tool (of at least minTier),
@@ -90,6 +96,9 @@
     44: { hard: 0.05, drops: 44 },     // grass tufts pick instantly
     45: { hard: 0.05, drops: 45 },
     46: { hard: 0.05, drops: 46 },
+    47: { hard: 6,    tool: "pickaxe", needsTool: true, minTier: 2, drops: 47 },
+    48: { hard: 7,    tool: "pickaxe", needsTool: true, minTier: 3, drops: 121 },
+    49: { hard: 0.6,  drops: 49 },
   };
 
   // --- pixel icons (8x8 art, scaled to 16) ---------------------------------
@@ -196,7 +205,7 @@
       "........",
     ],
   };
-  const TIER_COLOR = { wood: "#a8824e", stone: "#9a9a9a", iron: "#dcdcdc" };
+  const TIER_COLOR = { wood: "#a8824e", stone: "#9a9a9a", iron: "#dcdcdc", diamond: "#6fe3da" };
   const STICK_COLOR = "#6b4a2a";
 
   const iconCache = new Map();
@@ -243,10 +252,15 @@
       c = drawArt(ART.meat, "#c4524a");
     } else if (id === 119) {
       c = drawArt(ART.meat, "#8a5430");
+    } else if (id === 120) {
+      c = drawArt(ART.ingot, "#f2cf4a");
+    } else if (id === 121) {
+      c = drawArt(ART.coal, "#6fe3da");
     } else {
       const def = ITEMS[id];
       const tier = def.name.startsWith("Stone") ? "stone"
-        : def.name.startsWith("Iron") ? "iron" : "wood";
+        : def.name.startsWith("Iron") ? "iron"
+        : def.name.startsWith("Diamond") ? "diamond" : "wood";
       c = drawArt(ART[def.class], TIER_COLOR[tier]);
     }
     iconCache.set(id, c);

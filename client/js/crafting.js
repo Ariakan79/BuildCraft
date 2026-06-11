@@ -33,6 +33,11 @@
     { out: [112, 1], in: [[110, 3], [100, 2]], bench: true },
     { out: [113, 1], in: [[110, 1], [100, 2]], bench: true },
     { out: [114, 1], in: [[110, 2], [100, 1]], bench: true },
+    { out: [49, 3],  in: [[100, 7]],           bench: true },              // ladders
+    { out: [120, 1], in: [[47, 1], [109, 1]],  furnace: true },            // smelt gold
+    { out: [122, 1], in: [[121, 3], [100, 2]], bench: true },              // diamond tools
+    { out: [123, 1], in: [[121, 3], [100, 2]], bench: true },
+    { out: [124, 1], in: [[121, 2], [100, 1]], bench: true },
   ];
 
   function nearBlock(blockId) {

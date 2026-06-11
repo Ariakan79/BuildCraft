@@ -247,10 +247,19 @@
       this.knock.multiplyScalar(Math.max(0, 1 - 6 * dt));
 
       // --- vertical
+      const onLadder = !this.flying &&
+        (this.world.getBlock(Math.floor(this.pos.x), Math.floor(this.pos.y + 0.4), Math.floor(this.pos.z)) === 49 ||
+         this.world.getBlock(Math.floor(this.pos.x), Math.floor(this.pos.y + 1.4), Math.floor(this.pos.z)) === 49);
       if (this.flying) {
         this.vel.y = 0;
         if (this.key("jump")) this.vel.y = speed;
         if (this.key("sneak")) this.vel.y = -speed;
+      } else if (onLadder) {
+        // climb up while pushing forward or jumping, hold sneak to rest,
+        // otherwise slide down gently
+        if (this.key("forward") || this.key("jump")) this.vel.y = 3.2;
+        else if (this.key("sneak")) this.vel.y = 0;
+        else this.vel.y = -2;
       } else if (this.inWater) {
         this.vel.y -= C.GRAVITY * 0.3 * dt;
         this.vel.y = Math.max(this.vel.y, -3.2); // sink slowly

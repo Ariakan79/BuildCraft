@@ -15,7 +15,7 @@ HEIGHT = 96
 # solid block ids — excludes air 0, water 10/18/20-23, fire 19, flowers 24/25,
 # open doors/trapdoors 28/29/31; see client blocks.js
 SOLID_IDS = {1, 2, 3, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15, 16, 17,
-             26, 27, 30, 32, 33, 34, 35, 36, 37, 38, 40, 41, 42, 43}
+             26, 27, 30, 32, 33, 34, 35, 36, 37, 38, 40, 41, 42, 43, 47, 48}
 
 
 def _hash2(seed: int, x: int, y: int) -> float:
@@ -49,10 +49,49 @@ def _fbm2(seed: int, x: float, y: float, octaves: int) -> float:
     return total / norm
 
 
+def _hash3(seed: int, x: int, y: int, z: int) -> float:
+    h = (seed ^ ((x * 374761393) & M32) ^ ((y * 668265263) & M32)
+         ^ ((z * 1440662683) & M32)) & M32
+    h = ((h ^ (h >> 13)) * 1274126177) & M32
+    h ^= h >> 16
+    return h / 4294967296
+
+
+def _value_noise3(seed: int, x: float, y: float, z: float) -> float:
+    xi, yi, zi = math.floor(x), math.floor(y), math.floor(z)
+    u, v, w = _smooth(x - xi), _smooth(y - yi), _smooth(z - zi)
+    c000 = _hash3(seed, xi, yi, zi)
+    c100 = _hash3(seed, xi + 1, yi, zi)
+    c010 = _hash3(seed, xi, yi + 1, zi)
+    c110 = _hash3(seed, xi + 1, yi + 1, zi)
+    c001 = _hash3(seed, xi, yi, zi + 1)
+    c101 = _hash3(seed, xi + 1, yi, zi + 1)
+    c011 = _hash3(seed, xi, yi + 1, zi + 1)
+    c111 = _hash3(seed, xi + 1, yi + 1, zi + 1)
+    x00 = c000 + (c100 - c000) * u
+    x10 = c010 + (c110 - c010) * u
+    x01 = c001 + (c101 - c001) * u
+    x11 = c011 + (c111 - c011) * u
+    y0 = x00 + (x10 - x00) * v
+    y1 = x01 + (x11 - x01) * v
+    return y0 + (y1 - y0) * w
+
+
+def _fbm3(seed: int, x: float, y: float, z: float, octaves: int) -> float:
+    amp, freq, total, norm = 0.5, 1.0, 0.0, 0.0
+    for i in range(octaves):
+        total += amp * _value_noise3(seed + i * 1013, x * freq, y * freq, z * freq)
+        norm += amp
+        amp *= 0.5
+        freq *= 2
+    return total / norm
+
+
 class Terrain:
     def __init__(self, seed: int):
         self.seed = seed
         self._heights: dict[tuple[int, int], int] = {}
+        self._caves: dict[tuple[int, int, int], bool] = {}
 
     def height_at(self, x: int, z: int) -> int:
         key = (x, z)
@@ -83,6 +122,25 @@ class Terrain:
             if len(self._heights) > 200_000:   # bound the cache
                 self._heights.clear()
         return h
+
+    def cave_at(self, x: int, y: int, z: int) -> bool:
+        """Bit-exact mirror of client world.js caveAt."""
+        key = (x, y, z)
+        c = self._caves.get(key)
+        if c is None:
+            s = self.seed
+            c = False
+            a = _fbm3(s + 4451, x * 0.015, y * 0.03, z * 0.015, 2)
+            if abs(a - 0.5) < 0.044:
+                b = _fbm3(s + 6373, x * 0.015, y * 0.03, z * 0.015, 2)
+                if abs(b - 0.5) < 0.044:
+                    c = True
+            if not c:
+                c = _fbm3(s + 8093, x * 0.012, y * 0.024, z * 0.012, 2) > 0.76
+            self._caves[key] = c
+            if len(self._caves) > 400_000:
+                self._caves.clear()
+        return c
 
     def biome_at(self, x: int, z: int) -> str:
         """Bit-exact mirror of client world.js biomeAt (temperature+moisture)."""
@@ -138,7 +196,14 @@ class Terrain:
         edit = edits.get(f"{x},{y},{z}")
         if edit is not None:
             return edit in SOLID_IDS
-        return y <= self.height_at(x, z)
+        h = self.height_at(x, z)
+        if y > h:
+            return False
+        # generated caves are passable (same rule as client genChunk:
+        # only the stone layer y in [5, h-3) is carved)
+        if 5 <= y < h - 3 and self.cave_at(x, y, z):
+            return False
+        return True
 
     def ground_at(self, edits: dict, x: float, z: float, y_hint: float) -> float:
         """Y of the surface a mob stands on, searching near y_hint."""

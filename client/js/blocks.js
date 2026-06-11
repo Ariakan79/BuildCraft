@@ -68,6 +68,10 @@
     44: { name: "grass tuft", solid: false, opaque: false, cutout: true, cross: true, targetable: true, tex: [42, 42, 42, 42, 42, 42] },
     45: { name: "dry tuft",   solid: false, opaque: false, cutout: true, cross: true, targetable: true, tex: [43, 43, 43, 43, 43, 43] },
     46: { name: "fern",       solid: false, opaque: false, cutout: true, cross: true, targetable: true, tex: [44, 44, 44, 44, 44, 44] },
+    // deep ores + ladders for the caves
+    47: { name: "gold ore",    solid: true, opaque: true, tex: [45, 45, 45, 45, 45, 45] },
+    48: { name: "diamond ore", solid: true, opaque: true, tex: [46, 46, 46, 46, 46, 46] },
+    49: { name: "ladder", solid: false, opaque: false, cutout: true, panel: true, targetable: true, tex: [47, 47, 47, 47, 47, 47] },
   };
 
   const HOTBAR = [1, 2, 3, 4, 5, 6, 7, 8, 9];
@@ -389,6 +393,25 @@
       for (let y = 0; y < depth; y++)
         t.px(x, y, ["#b3a04a", "#a89343", "#c2af54"][(t.rng() * 3) | 0]);
     }
+
+    // 45 gold ore / 46 diamond ore: stone with bright nuggets
+    for (const [tile, colors] of [
+      [45, ["#f2cf4a", "#e0b83a", "#fadf6e"]],
+      [46, ["#6fe3da", "#4ec4bc", "#a3f2ec"]],
+    ]) {
+      t = tilePainter(tile);
+      t.fill("#8a8a8a");
+      t.speckle(["#7f7f7f", "#949494", "#767676"], 0.5);
+      for (const [x, y] of [[3, 3], [4, 3], [4, 4], [10, 5], [11, 5], [11, 6], [5, 10], [6, 10], [6, 11], [12, 12], [12, 13], [11, 12]])
+        t.px(x, y, colors[(t.rng() * colors.length) | 0]);
+    }
+
+    // 47 ladder: two rails + rungs on transparent ground
+    t = tilePainter(47);
+    t.clear();
+    for (let y = 0; y < TILE; y++) { t.px(2, y, "#8a6a3c"); t.px(3, y, "#7d5f35"); t.px(12, y, "#8a6a3c"); t.px(13, y, "#7d5f35"); }
+    for (const ry of [2, 6, 10, 14])
+      for (let x = 4; x < 12; x++) { t.px(x, ry, "#9c7a45"); t.px(x, ry - 1, "#8a6a3c"); }
 
     // 42 green grass tuft / 43 dry tuft / 44 jungle fern: sparse blades
     for (const [tile, colors] of [
