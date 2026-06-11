@@ -211,9 +211,11 @@
     // Recompute flow water around an edit: clear the box the change can
     // affect, then rewrite every source whose water may cross it. Runs on
     // every client when the (identical) edit arrives -> identical water.
-    updateWater(ex, ez) {
+    updateWater(ex, ez, prevId) {
       const sources = this.collectSources(ex, ez, FLOW_DRIFT);
-      if (!sources.length) return;   // no sources in reach -> no flow to update
+      // fast path: nothing to do — unless the edit just removed the last
+      // source, whose orphaned water still needs clearing
+      if (!sources.length && prevId !== SOURCE) return;
       const isFlow = (id) => FLOW_RANK[id] !== undefined;
       const changed = new Set();
       const box = 2 * FLOW_DRIFT;
@@ -484,7 +486,7 @@
       if (lz === 0) this.dirty.add(this.key(cx, cz - 1));
       if (lz === CHUNK - 1) this.dirty.add(this.key(cx, cz + 1));
       // every edit may seal/unseal/divert water (runs identically on all clients)
-      this.updateWater(x, z);
+      this.updateWater(x, z, prev);
     }
 
     isSolidAt(x, y, z) {
