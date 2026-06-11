@@ -117,7 +117,7 @@
       const ty = Math.min(WATER - 1, floor + f.depth) + Math.sin(f.phase * 0.3) * 0.4;
       f.y += (ty - f.y) * Math.min(1, dt);
       f.g.position.set(f.x, f.y, f.z);
-      f.g.rotation.y = -f.dir + Math.PI / 2;
+      f.g.rotation.y = -f.dir - Math.PI / 2;   // nose (-z) points along the heading
       f.g.userData.tail.rotation.y = Math.sin(f.phase) * 0.6;
     }
 
@@ -144,7 +144,7 @@
         if (d.jumpTimer <= 0) { d.jumping = true; d.vy = 8.5; }   // clears the surface by ~1.5
       }
       d.g.position.set(d.x, d.y, d.z);
-      d.g.rotation.y = -d.dir + Math.PI / 2;
+      d.g.rotation.y = -d.dir - Math.PI / 2;   // snout (-z) points along the heading
       // pitch follows the arc when leaping
       d.g.rotation.x = d.jumping ? Math.max(-1.1, Math.min(1.1, -Math.atan2(d.vy, speed))) : 0;
     }
