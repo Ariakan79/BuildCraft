@@ -52,7 +52,19 @@ MAX_PLAYERS = 32
 TICK_RATE = 10              # position broadcasts per second
 
 # item ids the client may claim to hold (client items.js) + melee damage
-VALID_ITEMS = PLACEABLE | set(range(100, 118))   # 116 = wool, 117 = banana
+VALID_ITEMS = PLACEABLE | set(range(100, 120))   # 116 wool, 117 banana, 118/119 meat
+
+# kind -> [(item, min, max), ...] sent privately to the killer
+MOB_DROPS = {
+    "sheep":    [(116, 1, 2), (118, 1, 1)],
+    "cow":      [(118, 1, 2)],
+    "chicken":  [(118, 1, 1)],
+    "deer":     [(118, 1, 2)],
+    "monkey":   [(117, 0, 1)],
+    "lion":     [(118, 1, 1)],
+    "elephant": [(118, 2, 3)],
+    "giraffe":  [(118, 1, 2)],
+}
 ITEM_DAMAGE = {101: 2, 102: 3, 103: 3, 104: 4, 105: 2, 106: 2, 107: 5, 108: 8,
                111: 4, 112: 5, 113: 3, 114: 10}
 HAND_DAMAGE = 2
@@ -274,8 +286,10 @@ async def handle_message(ws, player: dict, msg: dict):
         result = mobman.hit(mob_id, px, py, pz, dmg)
         if result and result[0] == "died":
             await broadcast({"t": "mob_die", "id": mob_id})
-            if result[1] == "sheep":   # butchering sheep drops wool
-                await ws.send(json.dumps({"t": "drop", "id": 116, "n": random.randint(1, 2)}))
+            for item, lo, hi in MOB_DROPS.get(result[1], []):
+                n = random.randint(lo, hi)
+                if n > 0:
+                    await ws.send(json.dumps({"t": "drop", "id": item, "n": n}))
 
     elif t == "inv":
         slots = msg.get("s")

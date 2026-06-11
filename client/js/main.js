@@ -520,6 +520,7 @@
     MC.invui.bind();
     MC.ui.renderHotbar();
     MC.ui.renderHearts();
+    MC.ui.renderHunger();
     MC.ui.addChat(null, "Welcome to BuildCraft! Punch a tree for wood, press E for inventory & crafting.", true);
 
     document.getElementById("overlay").classList.add("hidden");

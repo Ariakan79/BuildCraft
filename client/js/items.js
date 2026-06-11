@@ -24,7 +24,10 @@
     114: { name: "Iron Sword",    kind: "tool", stack: 1, class: "sword",   tier: 3, speed: 1,   dur: 250, dmg: 10 },
     115: { name: "Lighter",       kind: "tool", stack: 1, class: "lighter", tier: 1, speed: 1,   dur: 64,  dmg: 1 },
     116: { name: "Wool",          kind: "material", stack: 64 },   // dropped by sheep
-    117: { name: "Banana",        kind: "food", stack: 16, heal: 4 },   // thrown by monkeys
+    // food: heal = instant hearts, food = hunger points restored
+    117: { name: "Banana",        kind: "food", stack: 16, heal: 4, food: 3 },
+    118: { name: "Raw Meat",      kind: "food", stack: 16, heal: 0, food: 3 },
+    119: { name: "Cooked Meat",   kind: "food", stack: 16, heal: 2, food: 8 },
   };
 
   const BLOCK_NAMES = {
@@ -182,6 +185,16 @@
       "..HHHH..",
       "...HHH..",
     ],
+    meat: [
+      "........",
+      ".HHHH...",
+      "HHHHHH..",
+      "HHHHHHS.",
+      ".HHHHSS.",
+      "..HHS...",
+      "...S....",
+      "........",
+    ],
   };
   const TIER_COLOR = { wood: "#a8824e", stone: "#9a9a9a", iron: "#dcdcdc" };
   const STICK_COLOR = "#6b4a2a";
@@ -226,6 +239,10 @@
       c = drawArt(ART.coal, "#f2f0e8");   // wool ball
     } else if (id === 117) {
       c = drawArt(ART.banana, "#f2d23c");
+    } else if (id === 118) {
+      c = drawArt(ART.meat, "#c4524a");
+    } else if (id === 119) {
+      c = drawArt(ART.meat, "#8a5430");
     } else {
       const def = ITEMS[id];
       const tier = def.name.startsWith("Stone") ? "stone"

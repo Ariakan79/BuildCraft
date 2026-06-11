@@ -172,13 +172,16 @@
   }
   #paused small { font-size: 14px; color: #ccc; }
 
-  #hearts {
-    position: fixed; left: 50%; bottom: 70px; transform: translateX(-50%);
-    display: flex; gap: 2px; z-index: 5; pointer-events: none;
-    font-size: 18px; text-shadow: 1px 1px 0 #000;
+  #hearts, #hunger {
+    position: fixed; bottom: 70px; display: flex; gap: 2px; z-index: 5;
+    pointer-events: none; font-size: 18px; text-shadow: 1px 1px 0 #000;
   }
+  #hearts { left: 50%; transform: translateX(calc(-100% - 10px)); }
+  #hunger { left: 50%; transform: translateX(10px); }
   #hearts .h { color: #e3342f; }
   #hearts .h.empty { color: rgba(40,40,40,.75); }
+  #hunger .h { color: #d98a3d; }
+  #hunger .h.empty { color: rgba(40,40,40,.75); }
 
   #hurtflash {
     position: fixed; inset: 0; z-index: 4; pointer-events: none;
@@ -238,6 +241,7 @@
 <div id="mineprog"><div></div></div>
 <div id="hurtflash"></div>
 <div id="hearts"></div>
+<div id="hunger"></div>
 <div id="hotbar"></div>
 <div id="chat">
   <div id="chatlog"></div>

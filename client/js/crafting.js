@@ -24,6 +24,7 @@
     { out: [33, 1],  in: [[5, 8]],            bench: true },              // chest
     { out: [34, 4],  in: [[5, 3]],            bench: true },              // roof slopes
     { out: [32, 2],  in: [[9, 2], [100, 2]],  bench: true },              // windows
+    { out: [119, 1], in: [[118, 1]],          furnace: true },            // cook meat
     { out: [9, 1],   in: [[8, 2]],            furnace: true },            // smelt glass
     { out: [110, 1], in: [[16, 1], [109, 1]], furnace: true },            // smelt iron
     { out: [13, 4],  in: [[4, 4], [109, 1]],  furnace: true },            // bricks

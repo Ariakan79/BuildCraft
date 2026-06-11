@@ -17,6 +17,15 @@
       el.innerHTML = html;
     },
 
+    renderHunger() {
+      const el = $("hunger");
+      const hunger = MC.player ? Math.max(0, Math.ceil(MC.player.hunger)) : 20;
+      let html = "";
+      for (let i = 0; i < 10; i++)
+        html += `<span class="h${i * 2 + 1 >= hunger + 1 ? " empty" : ""}">🍗</span>`;
+      el.innerHTML = html;
+    },
+
     hurtFlash() {
       const f = $("hurtflash");
       f.style.transition = "none";

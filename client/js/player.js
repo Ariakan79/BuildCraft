@@ -19,6 +19,8 @@
 
       this.keys = {};
       this.hp = 20;
+      this.hunger = 20;
+      this.starveT = 0;
       this.lastHurt = 0;
       this.lastRegen = 0;
       this.hotbarIndex = 0;
@@ -324,11 +326,36 @@
       }
       this.updateMining(dt);
 
-      // slow health regeneration, paused right after taking damage
-      if (this.hp < 20 && now - this.lastHurt > 6000 && now - this.lastRegen > 4000) {
+      // hunger drains slowly; sprinting is hungry work
+      const hungerBefore = Math.ceil(this.hunger);
+      this.hunger = Math.max(0, this.hunger - dt * (this.key("sprint") ? 3 : 1) / 40);
+      if (Math.ceil(this.hunger) !== hungerBefore) MC.ui.renderHunger();
+
+      // starving: lose a heart every few seconds, down to 1 heart
+      if (this.hunger <= 0) {
+        this.starveT += dt;
+        if (this.starveT >= 4) {
+          this.starveT = 0;
+          if (this.hp > 2) {
+            this.hp -= 1;
+            this.lastHurt = now;
+            MC.ui.hurtFlash();
+            MC.ui.renderHearts();
+          }
+        }
+      } else {
+        this.starveT = 0;
+      }
+
+      // slow health regeneration: needs food in the belly, costs some of it,
+      // and pauses right after taking damage
+      if (this.hp < 20 && this.hunger >= 12
+          && now - this.lastHurt > 6000 && now - this.lastRegen > 4000) {
         this.hp = Math.min(20, this.hp + 1);
+        this.hunger = Math.max(0, this.hunger - 0.5);
         this.lastRegen = now;
         MC.ui.renderHearts();
+        MC.ui.renderHunger();
       }
     }
 
@@ -467,6 +494,8 @@
         this.pos.set(s.x, s.y, s.z);
         this.vel.set(0, 0, 0);
         this.hp = 20;
+        this.hunger = 20;
+        MC.ui.renderHunger();
         MC.ui.addChat(null, MC.spawn ? "You died! Respawned at your bed." : "You died! Respawned at spawn.", true);
       }
       MC.ui.renderHearts();
@@ -492,11 +521,16 @@
       // interactive blocks: right click toggles doors/trapdoors, opens chests
       if (this.interact(t)) { MC.swingArm && MC.swingArm(); return; }
 
-      if (held && def && def.kind === "food") {   // eat to heal
-        if (this.hp >= 20) { MC.ui.addChat(null, "You are already full.", true); return; }
-        this.hp = Math.min(20, this.hp + (def.heal || 4));
+      if (held && def && def.kind === "food") {   // eat: restores hunger + hearts
+        if (this.hp >= 20 && this.hunger >= 20) {
+          MC.ui.addChat(null, "You are already full.", true);
+          return;
+        }
+        this.hp = Math.min(20, this.hp + (def.heal || 0));
+        this.hunger = Math.min(20, this.hunger + (def.food || 0));
         MC.inv.consumeSlot(this.hotbarIndex, 1);
         MC.ui.renderHearts();
+        MC.ui.renderHunger();
         MC.swingArm && MC.swingArm();
         MC.sfx.place();
         return;
