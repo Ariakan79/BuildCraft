@@ -155,3 +155,23 @@ server/.venv/bin/python tools/build_map.py dgm1_32_*.tif
 Scaling is 4 m per block (true proportions); the lowest terrain (a lake
 surface) lands just below the water line, so real lakes become water.
 Delete `server/data/map.bin` and `map.json` to go back to seed terrain.
+
+## Licensing
+
+BuildCraft is free to use under two complementary licenses:
+
+- **Source code** — [MIT License](LICENSE). Covers `client/`, `server/`,
+  `tools/`, `tests/`, `nginx/`, and the build/run scripts. Maximally
+  permissive and compatible with the wider open-source ecosystem.
+- **Documentation & assets** — [CC BY 4.0](LICENSE-ASSETS). Covers the prose
+  docs (this README, `CLAUDE.md`), the procedurally generated textures and
+  sounds, and any bundled world/map data. Free to share and adapt, even
+  commercially, as long as you give attribution.
+
+The optional real-world terrain uses NRW open data (DGM1 elevation, ALKIS),
+published under DL-DE Zero 2.0. That data is downloaded by the user, not
+redistributed here.
+
+> Creative Commons [recommends against](https://creativecommons.org/faq/#can-i-apply-a-creative-commons-license-to-software)
+> using CC licenses for software, so the code is MIT and only the non-code
+> material is CC BY.
