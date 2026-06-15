@@ -4,6 +4,18 @@ A Minecraft-style multiplayer building game. Three.js voxel client, Python
 WebSocket game server, nginx in front for production. No build step, no asset
 files — textures and sounds are generated procedurally at runtime.
 
+## Screenshots
+
+In-game captures (here running the optional real-world terrain mode, built from
+NRW open elevation + land-use data):
+
+| | |
+|---|---|
+| ![Daytime overview](docs/screenshots/01-overview-day.png) | ![Golden hour](docs/screenshots/02-golden-hour.png) |
+| Rolling terrain, forests and field paths at midday | Low evening sun over the hills |
+| ![Ground level](docs/screenshots/03-ground-level.png) | ![Night](docs/screenshots/04-night.png) |
+| Streams, trees and the hotbar HUD at ground level | Night falls — stars, moonlight and clouds |
+
 ## Quick start
 
 ```bash
