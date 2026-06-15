@@ -1,0 +1,25 @@
+BuildCraft — licensing overview
+================================
+
+BuildCraft is distributed under two complementary licenses:
+
+  - SOURCE CODE is licensed under the MIT License. This covers the contents of
+    client/, server/, tools/, tests/, nginx/, and the build/run scripts.
+    See LICENSE.
+
+  - DOCUMENTATION, generated/creative assets, and world/map data are licensed
+    under Creative Commons Attribution 4.0 International (CC BY 4.0). This
+    covers the prose docs (README.md, CLAUDE.md), the procedurally generated
+    textures and sounds, and any bundled world/map data.
+    See LICENSE-ASSETS.
+
+See the "Licensing" section of README.md for the rationale.
+
+Third-party data
+----------------
+
+The optional real-world terrain feature (tools/build_map.py) consumes
+elevation and ALKIS data from NRW open data (opengeodata.nrw.de), published
+under "Datenlizenz Deutschland – Zero – Version 2.0" (DL-DE Zero). That source
+data is NOT redistributed in this repository; it is downloaded by the user.
+The DL-DE Zero terms govern that data.
